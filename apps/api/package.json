@@ -1,0 +1,43 @@
+{
+  "name": "@naffs/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts",
+    "test:integration": "vitest run tests/phase1.integration.test.ts",
+    "seed:states": "tsx src/scripts/seedStates.ts",
+    "seed:admin": "tsx src/scripts/seedAdmin.ts",
+    "import:orgs": "tsx src/scripts/importOrgsCsv.ts"
+  },
+  "dependencies": {
+    "@naffs/shared": "workspace:*",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jose": "^6.3.0",
+    "mongoose": "^9.13.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.0.0",
+    "@types/supertest": "^7.2.1",
+    "mongodb-memory-server": "^11.4.0",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

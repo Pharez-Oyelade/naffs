@@ -1,0 +1,30 @@
+{
+  "name": "naffs-one",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.14.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @naffs/shared build && pnpm --filter @naffs/api build && pnpm --filter @naffs/web build",
+    "typecheck": "pnpm --filter @naffs/shared build && pnpm --filter @naffs/api typecheck && pnpm --filter @naffs/web typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @naffs/shared build && pnpm -r test",
+    "test:shared": "pnpm --filter @naffs/shared test",
+    "test:api": "pnpm --filter @naffs/shared build && pnpm --filter @naffs/api test",
+    "test:web": "pnpm --filter @naffs/shared build && pnpm --filter @naffs/web test",
+    "dev": "pnpm --filter @naffs/shared build && pnpm --parallel --filter @naffs/api --filter @naffs/web dev",
+    "codegen:keys": "node scripts/generate-ed25519-keys.mjs",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

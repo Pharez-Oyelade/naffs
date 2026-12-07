@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  /* Provisional NaFFS Brand & Surface Tokens (replaceable once leadership confirms official palette) */
+  --surface-ivory: #fbf8f3;
+  --surface-card: #ffffff;
+  --surface-muted: #f2ece2;
+  --brand-navy: #0b1f3a;
+  --brand-navy-soft: #17345c;
+  --brand-amber: #b45309; /* >= 4.5:1 contrast on ivory/white */
+  --brand-amber-bright: #f59e0b;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --border-subtle: #cbd5e1;
+
+  /* High-Contrast Outdoor Check-In Tokens (always paired with icon + text) */
+  --checkin-valid-bg: #14532d;
+  --checkin-valid-fg: #ffffff;
+  --checkin-warn-bg: #78350f;
+  --checkin-warn-fg: #ffffff;
+  --checkin-error-bg: #7f1d1d;
+  --checkin-error-fg: #ffffff;
+}
+
+@theme inline {
+  --color-background: var(--surface-ivory);
+  --color-foreground: var(--text-primary);
+  --color-navy: var(--brand-navy);
+  --color-amber-text: var(--brand-amber);
+  --color-amber-accent: var(--brand-amber-bright);
+  --font-sans: var(--font-sans-ui), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-serif-editorial), Georgia, serif;
+}
+
+body {
+  background-color: var(--surface-ivory);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+/* Keep focus indicator crisp and accessible (>= 3:1 contrast) */
+:where(a:any-link, button, input, select, textarea):focus-visible {
+  outline: 3px solid var(--brand-navy);
+  outline-offset: 2px;
+}
+
+/* Skip link & screen-reader utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> scroll containment without body overflow:hidden layout shift */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Forced Colors / Windows High Contrast fallbacks */
+@media (forced-colors: active) {
+  .card-surface,
+  dialog:modal {
+    border: 1px solid CanvasText;
+  }
+
+  :where(a:any-link, button, input, select, textarea):focus-visible {
+    outline: 3px solid Highlight;
+  }
+}
+
+/* Accessible container-responsive DataTable */
+.naffs-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75vh);
+  container-type: inline-size;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  background-color: var(--surface-card);
+}
+
+.naffs-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.naffs-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: var(--surface-muted);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+@container (width < 640px) {
+  .naffs-table,
+  .naffs-table thead,
+  .naffs-table tbody,
+  .naffs-table tr,
+  .naffs-table th,
+  .naffs-table td {
+    display: block;
+  }
+
+  .naffs-table thead {
+    display: none;
+  }
+
+  .naffs-table tbody tr {
+    margin-block-end: 1rem;
+    border-block-end: 2px solid var(--border-subtle);
+    padding: 0.5rem 0;
+  }
+
+  .naffs-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
+  }
+
+  .naffs-table tbody td::before {
+    content: attr(data-label) ': ';
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+}

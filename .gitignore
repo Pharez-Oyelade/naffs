@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & Framework artifacts
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Logs & Test artifacts
+logs/
+*.log
+coverage/
+playwright-report/
+test-results/
+.cache/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+
+.agents/
+build-plan.md
+skills-lock.json

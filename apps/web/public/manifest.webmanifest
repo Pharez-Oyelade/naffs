@@ -1,0 +1,18 @@
+{
+  "id": "/admin/check-in",
+  "name": "NaFFS Check-In Scanner",
+  "short_name": "NaFFS Check-In",
+  "description": "Offline-first QR gate check-in scanner for NaFFS camps and conferences.",
+  "start_url": "/admin/check-in",
+  "scope": "/admin/check-in",
+  "display": "standalone",
+  "background_color": "#0b1f3a",
+  "theme_color": "#0b1f3a",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

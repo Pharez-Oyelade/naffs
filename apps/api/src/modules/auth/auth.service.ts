@@ -21,15 +21,24 @@ export function getBcryptCost(env: AppEnv): number {
   return env.NODE_ENV === 'test' ? 6 : 12;
 }
 
-async function signAccessToken(
-  user: { id: string; email: string; name: string; roles: RoleAssignment[]; tokenVersion: number },
+export function toPlainRoles(
+  roles: ReadonlyArray<{ role: string; scope: string }>,
+): RoleAssignment[] {
+  return roles.map((r) => ({
+    role: r.role as RoleAssignment['role'],
+    scope: r.scope as RoleAssignment['scope'],
+  }));
+}
+
+export async function signAccessToken(
+  user: { id: string; email: string; name: string; roles: ReadonlyArray<{ role: string; scope: string }>; tokenVersion: number },
   env: AppEnv,
 ): Promise<string> {
   const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
   return new SignJWT({
     email: user.email,
     name: user.name,
-    roles: user.roles,
+    roles: toPlainRoles(user.roles),
     tv: user.tokenVersion,
   })
     .setProtectedHeader({ alg: 'HS256' })
@@ -101,7 +110,7 @@ export async function loginWithPassword(params: {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    roles: user.roles as RoleAssignment[],
+    roles: toPlainRoles(user.roles),
     tokenVersion: user.tokenVersion,
   };
 
@@ -202,7 +211,7 @@ export async function rotateRefreshSession(params: {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    roles: user.roles as RoleAssignment[],
+    roles: toPlainRoles(user.roles),
     tokenVersion: user.tokenVersion,
   };
 
@@ -282,7 +291,7 @@ export async function acceptInvite(params: {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    roles: user.roles,
+    roles: toPlainRoles(user.roles),
     status: user.status,
   };
 }

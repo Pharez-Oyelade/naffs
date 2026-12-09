@@ -4,7 +4,7 @@ import type { AppEnv } from '../../config/env.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import type { IEmailProvider } from '../../services/email/email.provider.js';
 import { recordAudit } from '../audit/audit.service.js';
-import { sha256Hex } from '../auth/auth.service.js';
+import { sha256Hex, toPlainRoles } from '../auth/auth.service.js';
 import { RefreshSessionModel } from '../auth/refreshSession.model.js';
 import { UserModel } from './user.model.js';
 
@@ -79,7 +79,7 @@ export async function inviteUser(params: {
       id: String(created._id),
       name: created.name,
       email: created.email,
-      roles: created.roles,
+      roles: toPlainRoles(created.roles),
       status: created.status,
     },
     ...(params.env.NODE_ENV === 'test' ? { devInviteToken: rawInviteToken } : {}),
@@ -121,7 +121,7 @@ export async function updateUser(params: {
 
   const before = {
     name: target.name,
-    roles: target.roles,
+    roles: toPlainRoles(target.roles),
     status: target.status,
   };
 
@@ -147,7 +147,7 @@ export async function updateUser(params: {
     entityId: String(target._id),
     diff: {
       before,
-      after: { name: target.name, roles: target.roles, status: target.status },
+      after: { name: target.name, roles: toPlainRoles(target.roles), status: target.status },
     },
     requestId: params.audit.requestId,
     ip: params.audit.ip,
@@ -157,7 +157,7 @@ export async function updateUser(params: {
     id: String(target._id),
     name: target.name,
     email: target.email,
-    roles: target.roles,
+    roles: toPlainRoles(target.roles),
     status: target.status,
   };
 }

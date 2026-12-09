@@ -12,7 +12,8 @@ import {
   getCookieNames,
   useHostCookiePrefix,
 } from '../src/middleware/auth.js';
-import { sha256Hex } from '../src/modules/auth/auth.service.js';
+import { sha256Hex, signAccessToken } from '../src/modules/auth/auth.service.js';
+import { UserModel } from '../src/modules/users/user.model.js';
 import { createSignedCloudinaryUpload } from '../src/modules/media/cloudinary.service.js';
 import {
   assertScopedOrgAccess,
@@ -60,6 +61,41 @@ describe('Phase 1 Unit & HTTP Security Guardrails', () => {
 
     expect(useHostCookiePrefix(proxiedHttpsReq, testEnv)).toBe(true);
     expect(getCookieNames(proxiedHttpsReq, testEnv).accessName).toBe(COOKIE_ACCESS_HOST);
+  });
+
+  it('treats empty-string env placeholders as undefined so defaults apply cleanly', () => {
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      PORT: '',
+      ED25519_KEY_ID: '',
+      ED25519_PRIVATE_KEY: '',
+    });
+    expect(env.PORT).toBe(4000);
+    expect(env.ED25519_KEY_ID).toBe('naffs-k1');
+    expect(env.ED25519_PRIVATE_KEY).toBeUndefined();
+  });
+
+  it('signs access JWT cleanly when given a Mongoose DocumentArray of roles', async () => {
+    const env = loadEnv({ NODE_ENV: 'test' });
+    const doc = new UserModel({
+      name: 'Seeded Admin',
+      email: 'seeded@naffs.org.ng',
+      roles: [{ role: 'national_admin', scope: 'national' }],
+      status: 'active',
+    });
+
+    // Mongoose doc.roles is a DocumentArray that fails raw structuredClone() inside jose v6
+    const jwt = await signAccessToken(
+      {
+        id: String(doc._id),
+        name: doc.name,
+        email: doc.email,
+        roles: doc.roles,
+        tokenVersion: doc.tokenVersion,
+      },
+      env,
+    );
+    expect(jwt.split('.')).toHaveLength(3);
   });
 
   it('enforces national, state, and institution scoped RBAC checks', () => {

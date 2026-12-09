@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 
 const EnvSchema = z.object({
@@ -26,8 +28,43 @@ const EnvSchema = z.object({
 
 export type AppEnv = z.infer<typeof EnvSchema>;
 
+let localEnvLoaded = false;
+
+function loadDotEnvIfPresent(): void {
+  if (localEnvLoaded || process.env.NODE_ENV === 'test') {
+    return;
+  }
+  localEnvLoaded = true;
+
+  if (typeof process.loadEnvFile !== 'function') {
+    return;
+  }
+
+  const candidates = [
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(import.meta.dirname, '../../.env'),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      process.loadEnvFile(candidate);
+      break;
+    }
+  }
+}
+
 export function loadEnv(source: Record<string, string | undefined> = process.env): AppEnv {
-  const parsed = EnvSchema.safeParse(source);
+  if (source === process.env) {
+    loadDotEnvIfPresent();
+  }
+
+  // Treat empty-string placeholders from .env files as undefined so defaults/optionals apply
+  const normalizedSource: Record<string, string | undefined> = {};
+  for (const [key, val] of Object.entries(source)) {
+    normalizedSource[key] = val === '' ? undefined : val;
+  }
+
+  const parsed = EnvSchema.safeParse(normalizedSource);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)

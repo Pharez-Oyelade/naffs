@@ -3,7 +3,16 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ClipboardList, LayoutDashboard, LogOut, QrCode, Users } from 'lucide-react';
+import {
+  Building2,
+  ClipboardList,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  QrCode,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { hasPermission, type Permission, type RoleAssignment } from '@naffs/shared';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +42,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+  { href: '/admin/hero', label: 'Hero Manager', icon: Sparkles, permission: 'hero:write' },
+  { href: '/admin/cms', label: 'CMS & Settings', icon: FileText, permission: 'cms:read' },
   { href: '/admin/orgs', label: 'Orgs & Fellowships', icon: Building2, permission: 'orgs:read' },
   { href: '/admin/users', label: 'Users & RBAC', icon: Users, permission: 'users:manage' },
   { href: '/admin/audit', label: 'Audit Log', icon: ClipboardList, permission: 'audit:read' },

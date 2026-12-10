@@ -9,7 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src tests",
-    "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts",
+    "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts tests/phase2.unit.test.ts",
     "test:integration": "vitest run tests/phase1.integration.test.ts",
     "seed:states": "tsx src/scripts/seedStates.ts",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",

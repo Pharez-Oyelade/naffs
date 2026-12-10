@@ -12,26 +12,45 @@ export const HeroConfigSchema = z.object({
 
 export type HeroConfig = z.infer<typeof HeroConfigSchema>;
 
-export const HeroSpotlightSchema = z
-  .object({
-    title: z.string().trim().min(2).max(100),
-    badge: z.string().trim().max(40).optional(),
-    summary: z.string().trim().max(220).optional(),
-    posterImage: CloudinaryAssetSchema,
-    mobilePosterImage: CloudinaryAssetSchema.optional(),
-    announcementBarText: z.string().trim().max(140).optional(),
-    cta: CtaLinkSchema,
-    linkedEventId: z.string().optional(),
-    startAt: z.coerce.date(),
-    endAt: z.coerce.date(),
-    status: z.enum(['draft', 'approved', 'archived']).default('draft'),
-  })
-  .refine((val) => val.endAt > val.startAt, {
+export const HeroSpotlightObjectSchema = z.object({
+  title: z.string().trim().min(2).max(100),
+  badge: z.string().trim().max(40).optional(),
+  summary: z.string().trim().max(220).optional(),
+  posterImage: CloudinaryAssetSchema,
+  mobilePosterImage: CloudinaryAssetSchema.optional(),
+  announcementBarText: z.string().trim().max(140).optional(),
+  cta: CtaLinkSchema,
+  linkedEventId: z.string().optional(),
+  startAt: z.coerce.date(),
+  endAt: z.coerce.date(),
+  status: z.enum(['draft', 'approved', 'archived']).default('draft'),
+});
+
+export const HeroSpotlightSchema = HeroSpotlightObjectSchema.refine(
+  (val) => val.endAt > val.startAt,
+  {
     message: 'endAt must be after startAt',
     path: ['endAt'],
-  });
+  },
+);
+
+export const UpdateHeroSpotlightSchema = HeroSpotlightObjectSchema.omit({ status: true })
+  .partial()
+  .refine(
+    (val) => {
+      if (val.startAt && val.endAt) {
+        return val.endAt > val.startAt;
+      }
+      return true;
+    },
+    {
+      message: 'endAt must be after startAt',
+      path: ['endAt'],
+    },
+  );
 
 export type HeroSpotlight = z.infer<typeof HeroSpotlightSchema>;
+export type UpdateHeroSpotlightInput = z.infer<typeof UpdateHeroSpotlightSchema>;
 
 export const CmsBlockSchema = z.discriminatedUnion('blockType', [
   z.object({

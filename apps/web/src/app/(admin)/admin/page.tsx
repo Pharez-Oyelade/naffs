@@ -40,6 +40,36 @@ export default function AdminOverviewPage() {
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {hasPermission(user.roles, 'hero:write') ? (
+          <Card>
+            <CardTitle>Hero Manager v2</CardTitle>
+            <CardDescription>
+              Edit structured homepage hero copy/CTAs and schedule approved Event Spotlights with automatic expiry.
+            </CardDescription>
+            <Link
+              href="/admin/hero"
+              className="mt-4 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--brand-navy)] underline"
+            >
+              Manage hero & spotlights →
+            </Link>
+          </Card>
+        ) : null}
+
+        {hasPermission(user.roles, 'cms:read') ? (
+          <Card>
+            <CardTitle>CMS & Site Settings</CardTitle>
+            <CardDescription>
+              Configure navigation, footer links, and typed Section-Block pages (Home, About, Leadership, custom routes).
+            </CardDescription>
+            <Link
+              href="/admin/cms"
+              className="mt-4 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--brand-navy)] underline"
+            >
+              Edit CMS pages →
+            </Link>
+          </Card>
+        ) : null}
+
         {hasPermission(user.roles, 'orgs:read') ? (
           <Card>
             <CardTitle>Orgs & Fellowships</CardTitle>

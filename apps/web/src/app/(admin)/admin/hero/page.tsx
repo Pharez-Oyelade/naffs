@@ -7,11 +7,14 @@ import { useState, type FormEvent } from 'react';
 import {
   buildCloudinaryImageUrl,
   hasPermission,
+  HERO_SLIDES_MIN,
   type CloudinaryAsset,
   type HeroConfig,
+  type HeroSlide,
 } from '@naffs/shared';
 import type { AuthMeUser } from '@/components/admin/AdminShell';
 import { CloudinaryImageField } from '@/components/admin/CloudinaryImageField';
+import { HeroSlidesManager } from '@/components/admin/HeroSlidesManager';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardTitle } from '@/components/ui/card';
@@ -59,7 +62,9 @@ function HeroConfigForm({
   const [primaryHref, setPrimaryHref] = useState(initial.primaryCta.href);
   const [secondaryLabel, setSecondaryLabel] = useState(initial.secondaryCta?.label ?? '');
   const [secondaryHref, setSecondaryHref] = useState(initial.secondaryCta?.href ?? '');
-  const [media, setMedia] = useState<CloudinaryAsset | undefined>(initial.media);
+  const [slides, setSlides] = useState<HeroSlide[]>(initial.slides ?? []);
+
+  const hasInvalidSlideCount = slides.length > 0 && slides.length < HERO_SLIDES_MIN;
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -74,7 +79,8 @@ function HeroConfigForm({
             secondaryLabel.trim() && secondaryHref.trim()
               ? { label: secondaryLabel.trim(), href: secondaryHref.trim() }
               : undefined,
-          media: media?.publicId ? media : undefined,
+          media: initial.media?.publicId ? initial.media : undefined,
+          slides,
         }),
       }),
     onSuccess: async () => {
@@ -172,17 +178,11 @@ function HeroConfigForm({
         </div>
       </div>
 
-      <CloudinaryImageField
-        label="Optional Default Hero Visual (LCP Candidate)"
-        folder="hero"
-        value={media}
-        onChange={setMedia}
-        aspectHint="Recommended 16:9 or 4:3 landscape image (< 5 MB). Rendered with fetchpriority=high when present."
-      />
+      <HeroSlidesManager slides={slides} onChange={setSlides} />
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? 'Saving…' : 'Save Structured Hero'}
+        <Button type="submit" disabled={saveMutation.isPending || hasInvalidSlideCount}>
+          {saveMutation.isPending ? 'Saving…' : 'Save Hero Configuration'}
         </Button>
       </div>
     </form>

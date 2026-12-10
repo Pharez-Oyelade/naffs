@@ -56,6 +56,18 @@ export async function getHeroConfig(): Promise<HeroConfig> {
           caption: doc.media.caption ?? undefined,
         }
       : undefined,
+    slides: Array.isArray(doc.slides)
+      ? doc.slides.map((s) => ({
+          id: s.id,
+          image: {
+            publicId: s.image.publicId,
+            width: s.image.width,
+            height: s.image.height,
+            altText: s.image.altText,
+            caption: s.image.caption ?? undefined,
+          },
+        }))
+      : [],
   };
 }
 
@@ -83,6 +95,16 @@ export async function upsertHeroConfig(input: HeroConfig, audit: AuditActorCtx) 
               caption: input.media.caption ?? null,
             }
           : null,
+        slides: (input.slides ?? []).map((s) => ({
+          id: s.id,
+          image: {
+            publicId: s.image.publicId,
+            width: s.image.width,
+            height: s.image.height,
+            altText: s.image.altText,
+            caption: s.image.caption ?? null,
+          },
+        })),
         updatedBy,
       },
     },
@@ -95,7 +117,11 @@ export async function upsertHeroConfig(input: HeroConfig, audit: AuditActorCtx) 
     action: 'hero.config_updated',
     entity: 'heroConfig',
     entityId: 'default',
-    diff: { headline: input.headline, hasMedia: Boolean(input.media) },
+    diff: {
+      headline: input.headline,
+      hasMedia: Boolean(input.media),
+      slideCount: input.slides?.length ?? 0,
+    },
     requestId: audit.requestId,
     ip: audit.ip,
   });

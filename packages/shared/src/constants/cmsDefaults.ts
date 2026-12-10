@@ -18,10 +18,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsInput = {
 };
 
 export const DEFAULT_HERO_CONFIG: HeroConfig = {
-  eyebrow: 'National Students Fellowship · Sample Provisional Layout',
-  headline: 'Find Your Campus Fellowship. Grow Together Across Nigeria.',
+  eyebrow: 'National Fellowship of Foursquare Students',
+  headline: 'Find Your Place. Develop your gifts. Become part of the mission.',
   subheadline:
-    'Discover verified Foursquare student fellowships in institutions across all 36 states and the FCT, register for national camps, and access messages and stories.',
+    'The national family of Foursquare students, connecting campuses across Nigeria through faith, leaddership and service.',
   primaryCta: { label: 'About NaFFS', href: '/about' },
   secondaryCta: { label: 'National Leadership', href: '/leadership' },
 };
@@ -103,12 +103,14 @@ export const DEFAULT_ABOUT_BLOCKS: CmsBlock[] = [
       {
         year: 'Foundation',
         title: 'Campus Fellowships Across Institutions',
-        description: 'Establishing student fellowships across Nigerian universities, polytechnics, and colleges.',
+        description:
+          'Establishing student fellowships across Nigerian universities, polytechnics, and colleges.',
       },
       {
         year: 'Digital Platform',
         title: 'Unified Directory, Ticketing & Media Archive',
-        description: 'Connecting new students to local chapters and supporting low-bandwidth event coordination.',
+        description:
+          'Connecting new students to local chapters and supporting low-bandwidth event coordination.',
       },
     ],
   },
@@ -136,7 +138,8 @@ export const DEFAULT_LEADERSHIP_BLOCKS: CmsBlock[] = [
     id: 'leadership-grid',
     blockType: 'leadership_grid',
     heading: 'National Leadership (Sample Placeholder)',
-    subtitle: 'Update official executive profiles and portraits from the CMS module once confirmed.',
+    subtitle:
+      'Update official executive profiles and portraits from the CMS module once confirmed.',
     members: [
       {
         name: 'National President (Sample)',

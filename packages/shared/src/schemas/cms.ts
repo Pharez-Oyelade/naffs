@@ -1,14 +1,49 @@
 import { z } from 'zod';
 import { CloudinaryAssetSchema, CtaLinkSchema, TipTapDocSchema } from './common.js';
 
-export const HeroConfigSchema = z.object({
-  eyebrow: z.string().trim().max(60).optional(),
-  headline: z.string().trim().min(4).max(140),
-  subheadline: z.string().trim().max(300),
-  primaryCta: CtaLinkSchema,
-  secondaryCta: CtaLinkSchema.optional(),
-  media: CloudinaryAssetSchema.optional(),
-});
+export const HERO_SLIDES_MIN = 4;
+export const HERO_SLIDES_MAX = 8;
+export const HERO_SLIDE_MIN_RATIO = 0.55;
+export const HERO_SLIDE_MAX_RATIO = 2.0;
+
+export const HeroSlideSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64),
+    image: CloudinaryAssetSchema,
+  })
+  .refine(
+    (val) => {
+      const ratio = val.image.width / val.image.height;
+      return ratio >= HERO_SLIDE_MIN_RATIO && ratio <= HERO_SLIDE_MAX_RATIO;
+    },
+    {
+      message: `Hero slide image aspect ratio must be between ${HERO_SLIDE_MIN_RATIO} (portrait) and ${HERO_SLIDE_MAX_RATIO} (landscape)`,
+      path: ['image'],
+    },
+  );
+
+export type HeroSlide = z.infer<typeof HeroSlideSchema>;
+
+export const HeroConfigSchema = z
+  .object({
+    eyebrow: z.string().trim().max(60).optional(),
+    headline: z.string().trim().min(4).max(140),
+    subheadline: z.string().trim().max(300),
+    primaryCta: CtaLinkSchema,
+    secondaryCta: CtaLinkSchema.optional(),
+    media: CloudinaryAssetSchema.optional(),
+    slides: z.array(HeroSlideSchema).max(HERO_SLIDES_MAX).optional(),
+  })
+  .refine(
+    (val) =>
+      !val.slides ||
+      val.slides.length === 0 ||
+      (val.slides.length >= HERO_SLIDES_MIN && val.slides.length <= HERO_SLIDES_MAX),
+    {
+      message: `Configure either 0 slides (to use built-in defaults) or between ${HERO_SLIDES_MIN} and ${HERO_SLIDES_MAX} slides`,
+      path: ['slides'],
+    },
+  );
 
 export type HeroConfig = z.infer<typeof HeroConfigSchema>;
 

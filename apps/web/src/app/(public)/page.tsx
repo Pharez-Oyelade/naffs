@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
 import { HeroSection } from '@/components/public/HeroSection';
-import { Badge } from '@/components/ui/badge';
+import { UpcomingEventsSection } from '@/components/public/UpcomingEventsSection';
 import { getPublicCmsPageData, getPublicHeroData } from '@/lib/publicApi';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,21 +18,21 @@ export default async function HomePage() {
     getPublicCmsPageData('home'),
   ]);
 
-  const blocks = homePage?.blocks ?? [];
-  const hasExplicitHeroBlock = blocks.some((b) => b.blockType === 'hero_structured');
+  const blocks = (homePage?.blocks ?? []).filter(
+    (b) => b.blockType !== 'hero_structured' && b.blockType !== 'featured_events',
+  );
 
   return (
-    <div className="space-y-12">
-      {homePage?.isPlaceholderSample ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-950">
-          <span>Provisional sample layout — edit or replace sections via /admin/cms and /admin/hero.</span>
-          <Badge tone="warning">Sample</Badge>
+    <div>
+      <HeroSection hero={hero} />
+
+      <UpcomingEventsSection />
+
+      {blocks.length > 0 ? (
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+          <CmsBlockRenderer blocks={blocks} hero={hero} />
         </div>
       ) : null}
-
-      {!hasExplicitHeroBlock ? <HeroSection hero={hero} /> : null}
-
-      <CmsBlockRenderer blocks={blocks} hero={hero} />
     </div>
   );
 }

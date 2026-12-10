@@ -19,6 +19,14 @@ const ctaLinkSchema = new Schema(
   { _id: false },
 );
 
+const heroSlideSchema = new Schema(
+  {
+    id: { type: String, required: true, trim: true },
+    image: { type: cloudinaryAssetSchema, required: true },
+  },
+  { _id: false },
+);
+
 const heroConfigSchema = new Schema(
   {
     key: { type: String, required: true, unique: true, default: 'default' },
@@ -28,6 +36,7 @@ const heroConfigSchema = new Schema(
     primaryCta: { type: ctaLinkSchema, required: true },
     secondaryCta: { type: ctaLinkSchema, default: null },
     media: { type: cloudinaryAssetSchema, default: null },
+    slides: { type: [heroSlideSchema], default: [] },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true, versionKey: false },

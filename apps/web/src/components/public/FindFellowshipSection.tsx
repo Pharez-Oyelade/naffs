@@ -1,7 +1,6 @@
 'use client';
 
-import { ArrowRight, Compass } from 'lucide-react';
-import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import type {
@@ -116,8 +115,8 @@ export function FindFellowshipSection({
               Find a fellowship on your campus.
             </h2>
             <p className="mt-3.5 max-w-lg text-base leading-relaxed text-[var(--text-secondary)]">
-              Connect with a verified Foursquare Students' Fellowship in your state. Get meeting
-              venues, service times, and campus contacts in one place.
+              Connect with a verified Foursquare Students&apos; Fellowship in your state. Get
+              meeting venues, service times, and campus contacts in one place.
             </p>
 
             {/* Quick-Launch Search Card (Progressive enhancement GET /fellowships) */}

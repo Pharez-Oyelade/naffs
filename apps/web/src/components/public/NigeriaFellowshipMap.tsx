@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, MapPin, RotateCcw } from 'lucide-react';
+import { ArrowRight, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicOrgsCoveragePayload, PublicStateCoverageItem } from '@/lib/publicApi';
@@ -124,7 +124,6 @@ export function NigeriaFellowshipMap({
 
   const displayShape = activeShape ?? selectedShape;
   const displayCoverage = activeShape ? activeCoverage : selectedCoverage;
-  const hasAnySeededChapters = coverage.totals.activeFellowships > 0;
 
   return (
     <div

@@ -162,9 +162,10 @@ export function WhoWeAreSection({ tabs = DEFAULT_WHO_WE_ARE_TABS }: { tabs?: Who
             </p>
             <h2
               id="who-we-are-heading"
-              className="mt-3 font-serif text-[clamp(1.95rem,3.6vw,2.85rem)] font-semibold leading-[1.09] tracking-[-0.025em] text-[var(--brand-navy)] text-balance"
+              className="mt-3 font-serif text-[clamp(1.65rem,2.65vw,2.25rem)] font-semibold leading-[1.18] tracking-[-0.02em] text-[var(--brand-navy)] text-balance"
             >
-              Rooted in Christ. Present on campuses nationwide.
+              “For the perfecting of the saints, the work of the ministry, and the edifying of the
+              body of Christ.”
             </h2>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
               The national student arm of the Foursquare Gospel Church in Nigeria, discipling young

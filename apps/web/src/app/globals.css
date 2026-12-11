@@ -728,3 +728,94 @@ dialog::backdrop {
     transition: opacity 180ms ease;
   }
 }
+
+/* Messages & Sermons: Dark band focus styling + horizontal recent rail with scroll-driven fade hints */
+.naffs-messages-band :where(a:any-link, button, [tabindex]):focus-visible {
+  outline: 3px solid var(--brand-amber-light);
+  outline-offset: 3px;
+}
+
+@property --sermon-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sermon-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.sermon-rail {
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 2.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(240, 194, 89, 0.35) transparent;
+}
+
+@supports ((animation-timeline: scroll(self inline)) and (animation-range: 0 1px)) {
+  .sermon-rail {
+    --sermon-fade-size: 2.5rem;
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--sermon-fade-start) 100% no-repeat
+        no-clip,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--sermon-fade-end) 100% no-repeat
+        no-clip;
+    animation:
+      naffs-sermon-fade-start linear both,
+      naffs-sermon-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range:
+      0 var(--sermon-fade-size),
+      calc(100% - var(--sermon-fade-size)) 100%;
+  }
+}
+
+@keyframes naffs-sermon-fade-start {
+  to {
+    --sermon-fade-start: var(--sermon-fade-size);
+  }
+}
+
+@keyframes naffs-sermon-fade-end {
+  from {
+    --sermon-fade-end: var(--sermon-fade-size);
+  }
+}
+
+.sermon-featured-scrim {
+  background: linear-gradient(
+    to top,
+    var(--brand-navy-deep) 0%,
+    rgba(34, 3, 7, 0.72) 22%,
+    rgba(34, 3, 7, 0.08) 52%,
+    rgba(34, 3, 7, 0.16) 100%
+  );
+}
+
+@media (min-width: 1024px) {
+  .sermon-featured-scrim {
+    background: linear-gradient(
+      to left,
+      var(--brand-navy-deep) 0%,
+      rgba(34, 3, 7, 0.96) 36%,
+      rgba(34, 3, 7, 0.8) 49%,
+      rgba(34, 3, 7, 0.14) 63%,
+      rgba(34, 3, 7, 0.04) 100%
+    );
+  }
+}
+
+.sermon-cover-img {
+  transition: scale 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sermon-featured-card:hover .sermon-cover-img,
+  .sermon-card:hover .sermon-cover-img {
+    scale: 1.03;
+  }
+}

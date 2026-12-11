@@ -3,6 +3,7 @@ import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
 import { FindFellowshipSection } from '@/components/public/FindFellowshipSection';
 import { HeroSection } from '@/components/public/HeroSection';
 import { LifeOfImpactSection } from '@/components/public/LifeOfImpactSection';
+import { MessagesSermonsSection } from '@/components/public/MessagesSermonsSection';
 import { UpcomingEventsSection } from '@/components/public/UpcomingEventsSection';
 import { WhoWeAreSection } from '@/components/public/WhoWeAreSection';
 import {
@@ -32,7 +33,8 @@ export default async function HomePage() {
     (b) =>
       b.blockType !== 'hero_structured' &&
       b.blockType !== 'featured_events' &&
-      b.blockType !== 'fellowship_finder_strip',
+      b.blockType !== 'fellowship_finder_strip' &&
+      b.blockType !== 'media_highlights',
   );
 
   return (
@@ -46,6 +48,8 @@ export default async function HomePage() {
       <FindFellowshipSection coverage={orgsCoverage} institutions={institutions} />
 
       <LifeOfImpactSection />
+
+      <MessagesSermonsSection />
 
       {blocks.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-5 sm:py-16">

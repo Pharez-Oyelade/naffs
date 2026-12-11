@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
 import { FindFellowshipSection } from '@/components/public/FindFellowshipSection';
+import { GallerySection } from '@/components/public/GallerySection';
 import { HeroSection } from '@/components/public/HeroSection';
 import { LifeOfImpactSection } from '@/components/public/LifeOfImpactSection';
 import { MessagesSermonsSection } from '@/components/public/MessagesSermonsSection';
@@ -53,6 +54,8 @@ export default async function HomePage() {
       <MessagesSermonsSection />
 
       <StoriesSection />
+
+      <GallerySection />
 
       {blocks.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-5 sm:py-16">

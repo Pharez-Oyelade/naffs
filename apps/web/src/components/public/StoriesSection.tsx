@@ -28,7 +28,6 @@ export function StoriesSection({
 
   const openStoryIndex = openStoryId ? stories.findIndex((s) => s.id === openStoryId) : -1;
   const openStory: PublicStoryItem | null = openStoryIndex >= 0 ? stories[openStoryIndex] : null;
-  const hasPlaceholders = stories.some((s) => s.isPlaceholder);
 
   // Sync React open state with native <dialog>.showModal() top-layer lifecycle
   useEffect(() => {

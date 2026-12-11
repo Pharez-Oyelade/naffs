@@ -819,3 +819,56 @@ dialog::backdrop {
     scale: 1.03;
   }
 }
+
+/* Stories & Voices: subtle image zoom, filter scrollbar hide, and top-layer reader backdrop */
+.stories-filter-strip {
+  scrollbar-width: none;
+}
+
+.stories-filter-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.story-card-img {
+  transition: scale 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .story-card:hover .story-card-img {
+    scale: 1.03;
+  }
+}
+
+.story-reader-dialog::backdrop {
+  background: rgba(34, 3, 7, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.story-reader-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(54, 7, 12, 0.28) transparent;
+}
+
+/* Story Reader sticky photo-curtain scroll: decorative GPU-composited recede enhancement */
+@keyframes naffs-story-hero-recede {
+  from {
+    transform: translateY(0) scale(1.04);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-20px) scale(1);
+    opacity: 0.42;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: entry)) {
+    .story-reader-hero-img {
+      transform-origin: center center;
+      will-change: transform, opacity;
+      animation: naffs-story-hero-recede linear both;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0px 280px;
+    }
+  }
+}

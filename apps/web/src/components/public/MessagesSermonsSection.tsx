@@ -18,7 +18,6 @@ export function MessagesSermonsSection({
 
   const featured = messages.find((m) => m.isFeatured) ?? messages[0];
   const recentMessages = messages.filter((m) => m.id !== featured.id);
-  const hasPlaceholders = messages.some((m) => m.isPlaceholder);
 
   function scrollRail(direction: 'prev' | 'next') {
     const rail = railRef.current;

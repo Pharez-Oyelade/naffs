@@ -4,6 +4,7 @@ import {
   DEFAULT_HOME_BLOCKS,
   DEFAULT_LEADERSHIP_BLOCKS,
   DEFAULT_SITE_SETTINGS,
+  NIGERIAN_STATES,
   type CmsBlock,
   type CloudinaryAsset,
   type HeroConfig,
@@ -39,17 +40,94 @@ export interface PublicCmsPagePayload {
   publishedAt?: string | null;
 }
 
+export interface PublicStateCoverageItem {
+  id: string | null;
+  name: string;
+  slug: string;
+  code: string;
+  zone: string | null;
+  fellowshipCount: number;
+  verifiedCount: number;
+}
+
+export interface PublicInstitutionOption {
+  id: string;
+  name: string;
+  slug: string;
+  stateSlug: string;
+  stateName: string;
+  stateCode: string;
+  type: string;
+  verified: boolean;
+}
+
+export interface PublicOrgsCoveragePayload {
+  states: PublicStateCoverageItem[];
+  totals: {
+    totalStates: number;
+    coveredStates: number;
+    activeFellowships: number;
+    verifiedFellowships: number;
+  };
+}
+
+export interface PublicFellowshipItem {
+  _id: string;
+  slug: string;
+  campusName?: string | null;
+  about?: string | null;
+  verified: boolean;
+  status: string;
+  stateId?: {
+    _id: string;
+    name: string;
+    slug: string;
+    code: string;
+  } | null;
+  institutionId?: {
+    _id: string;
+    name: string;
+    slug: string;
+    type: string;
+    verified: boolean;
+  } | null;
+  meetingInfo?: {
+    days?: string | null;
+    time?: string | null;
+    venue?: string | null;
+    notes?: string | null;
+  } | null;
+  publicChannels?: {
+    whatsappUrl?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    instagram?: string | null;
+    facebook?: string | null;
+    telegram?: string | null;
+  } | null;
+}
+
+export interface PublicFellowshipsPayload {
+  items: PublicFellowshipItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
 function getApiOrigin(): string {
   return (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
 }
 
-async function fetchPublicJson<T>(
-  path: string,
+async function fetchApiJson<T>(
+  apiPath: string,
   tags: string[],
   revalidateSeconds = 60,
 ): Promise<T | null> {
   try {
-    const res = await fetch(`${getApiOrigin()}/api/v1/public${path}`, {
+    const res = await fetch(`${getApiOrigin()}/api/v1${apiPath}`, {
       next: { revalidate: revalidateSeconds, tags },
       signal: AbortSignal.timeout(4000),
     });
@@ -58,6 +136,14 @@ async function fetchPublicJson<T>(
   } catch {
     return null;
   }
+}
+
+async function fetchPublicJson<T>(
+  path: string,
+  tags: string[],
+  revalidateSeconds = 60,
+): Promise<T | null> {
+  return fetchApiJson<T>(`/public${path}`, tags, revalidateSeconds);
 }
 
 export async function getPublicSiteSettings(): Promise<SiteSettingsInput> {
@@ -126,4 +212,67 @@ export async function getPublishedCmsSlugs(): Promise<Array<{ slug: string; upda
     120,
   );
   return data?.items ?? [];
+}
+
+const FALLBACK_ORGS_COVERAGE: PublicOrgsCoveragePayload = {
+  states: NIGERIAN_STATES.map((s) => ({
+    id: null,
+    name: s.name,
+    slug: s.slug,
+    code: s.code,
+    zone: s.zone,
+    fellowshipCount: 0,
+    verifiedCount: 0,
+  })),
+  totals: {
+    totalStates: NIGERIAN_STATES.length,
+    coveredStates: 0,
+    activeFellowships: 0,
+    verifiedFellowships: 0,
+  },
+};
+
+export async function getPublicOrgsCoverage(): Promise<PublicOrgsCoveragePayload> {
+  const data = await fetchApiJson<PublicOrgsCoveragePayload>(
+    '/orgs/coverage',
+    ['public-orgs'],
+    60,
+  );
+  return data ?? FALLBACK_ORGS_COVERAGE;
+}
+
+export async function getPublicInstitutionsIndex(): Promise<PublicInstitutionOption[]> {
+  const data = await fetchApiJson<{ items: PublicInstitutionOption[] }>(
+    '/orgs/institutions/index',
+    ['public-orgs'],
+    60,
+  );
+  return data?.items ?? [];
+}
+
+export async function getPublicFellowships(params: {
+  stateSlug?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}): Promise<PublicFellowshipsPayload> {
+  const qs = new URLSearchParams();
+  if (params.stateSlug?.trim()) qs.set('stateSlug', params.stateSlug.trim().toLowerCase());
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const data = await fetchApiJson<PublicFellowshipsPayload>(
+    `/orgs/fellowships${suffix}`,
+    ['public-orgs'],
+    30,
+  );
+
+  return (
+    data ?? {
+      items: [],
+      pagination: { page: params.page ?? 1, limit: params.limit ?? 24, total: 0, pages: 1 },
+    }
+  );
 }

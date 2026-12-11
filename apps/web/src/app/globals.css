@@ -618,3 +618,9 @@ dialog::backdrop {
     border-block-end-color: Highlight;
   }
 }
+
+/* Below-the-fold fellowship directory cards: defer layout/paint without scrollbar jumping */
+.deferred-directory-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 220px;
+}

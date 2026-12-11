@@ -176,7 +176,16 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
     return () => observer.disconnect();
   }, [settings.navLinks]);
 
-  const links = settings.navLinks.length > 0 ? settings.navLinks : [{ label: 'Home', href: '/' }];
+  const rawLinks =
+    settings.navLinks.length > 0 ? settings.navLinks : [{ label: 'Home', href: '/' }];
+  const hasFellowshipsLink = rawLinks.some((l) => l.href === '/fellowships');
+  const links = hasFellowshipsLink
+    ? rawLinks
+    : [
+        rawLinks[0],
+        { label: 'Fellowships', href: '/fellowships' },
+        ...rawLinks.slice(1),
+      ];
 
   return (
     <header

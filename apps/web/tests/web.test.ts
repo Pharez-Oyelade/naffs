@@ -2,9 +2,58 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { QR_TOKEN_PREFIX } from '@naffs/shared';
+import {
+  buildInstitutionSearchIndex,
+  filterIndexedInstitutions,
+  findExactInstitutionMatch,
+} from '../src/components/public/InstitutionCombobox.js';
+import type { PublicInstitutionOption } from '../src/lib/publicApi.js';
 import { cn } from '../src/lib/utils.js';
 
-describe('Web workspace Phase 0 checks', () => {
+const SAMPLE_INSTITUTIONS: PublicInstitutionOption[] = [
+  {
+    id: '1',
+    name: 'University of Lagos',
+    slug: 'unilag',
+    stateSlug: 'lagos',
+    stateName: 'Lagos',
+    stateCode: 'LA',
+    type: 'university',
+    verified: true,
+  },
+  {
+    id: '2',
+    name: 'Lagos State University',
+    slug: 'lasu',
+    stateSlug: 'lagos',
+    stateName: 'Lagos',
+    stateCode: 'LA',
+    type: 'university',
+    verified: true,
+  },
+  {
+    id: '3',
+    name: 'Ahmadu Bello University',
+    slug: 'abu',
+    stateSlug: 'kaduna',
+    stateName: 'Kaduna',
+    stateCode: 'KD',
+    type: 'university',
+    verified: true,
+  },
+  {
+    id: '4',
+    name: 'Obafemi Awolowo University',
+    slug: 'oau',
+    stateSlug: 'osun',
+    stateName: 'Osun',
+    stateCode: 'OS',
+    type: 'university',
+    verified: true,
+  },
+];
+
+describe('Web workspace checks', () => {
   it('merges Tailwind utility classes cleanly', () => {
     expect(cn('px-2 py-2', 'px-4')).toBe('py-2 px-4');
   });
@@ -19,5 +68,34 @@ describe('Web workspace Phase 0 checks', () => {
     expect(manifest.start_url).toBe('/admin/check-in');
     expect(manifest.display).toBe('standalone');
     expect(QR_TOKEN_PREFIX).toBe('NAFFS1');
+  });
+
+  it('filters institutions by selected state and surfaces cross-state fallback matches when typing', () => {
+    const indexed = buildInstitutionSearchIndex(SAMPLE_INSTITUTIONS);
+
+    // State selected, no query -> only institutions under that state
+    const lagosOnly = filterIndexedInstitutions(indexed, 'lagos', '');
+    expect(lagosOnly.primary.map((i) => i.slug)).toEqual(['lasu', 'unilag']);
+    expect(lagosOnly.otherStates).toEqual([]);
+
+    // State selected (lagos), user types out-of-state institution ("Ahmadu") -> surfaces under otherStates
+    const crossState = filterIndexedInstitutions(indexed, 'lagos', 'Ahmadu');
+    expect(crossState.primary).toEqual([]);
+    expect(crossState.otherStates.map((i) => i.slug)).toEqual(['abu']);
+
+    // No state selected, user types acronym ("oau") -> ranks exact acronym first
+    const byAcronym = filterIndexedInstitutions(indexed, '', 'oau');
+    expect(byAcronym.primary[0]?.slug).toBe('oau');
+  });
+
+  it('auto-matches exact institution names, slugs, and acronyms for state auto-fill', () => {
+    const indexed = buildInstitutionSearchIndex(SAMPLE_INSTITUTIONS);
+
+    expect(findExactInstitutionMatch(indexed, 'UNILAG', '')?.stateSlug).toBe('lagos');
+    expect(findExactInstitutionMatch(indexed, 'Ahmadu Bello University', '')?.stateSlug).toBe(
+      'kaduna',
+    );
+    expect(findExactInstitutionMatch(indexed, 'oau', '')?.stateSlug).toBe('osun');
+    expect(findExactInstitutionMatch(indexed, 'University', '')).toBeNull();
   });
 });

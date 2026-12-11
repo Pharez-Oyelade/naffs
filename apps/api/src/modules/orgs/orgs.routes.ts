@@ -15,8 +15,10 @@ import {
   assertScopedOrgAccess,
   createFellowship,
   createInstitution,
+  getPublicOrgsCoverage,
   listFellowships,
   listInstitutions,
+  listPublicInstitutionsIndex,
   listStates,
   seedNigerianStates,
   updateFellowship,
@@ -35,6 +37,18 @@ export function createPublicOrgsRouter(): IRouter {
     res.status(200).json({ items });
   });
 
+  router.get('/coverage', async (_req, res) => {
+    const coverage = await getPublicOrgsCoverage();
+    res.status(200).json(coverage);
+  });
+
+  router.get('/institutions/index', async (req, res) => {
+    const result = await listPublicInstitutionsIndex(
+      typeof req.query.stateSlug === 'string' ? req.query.stateSlug : undefined,
+    );
+    res.status(200).json(result);
+  });
+
   router.get('/institutions', async (req, res) => {
     const result = await listInstitutions({
       stateId: typeof req.query.stateId === 'string' ? req.query.stateId : undefined,
@@ -49,6 +63,7 @@ export function createPublicOrgsRouter(): IRouter {
     const result = await listFellowships({
       publicOnly: true,
       stateId: typeof req.query.stateId === 'string' ? req.query.stateId : undefined,
+      stateSlug: typeof req.query.stateSlug === 'string' ? req.query.stateSlug : undefined,
       institutionId: typeof req.query.institutionId === 'string' ? req.query.institutionId : undefined,
       verified:
         req.query.verified === 'true' ? true : req.query.verified === 'false' ? false : undefined,

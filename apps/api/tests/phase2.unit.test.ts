@@ -11,6 +11,7 @@ import {
 } from '@naffs/shared';
 import { createApp } from '../src/app.js';
 import { intervalsOverlap, isSpotlightActiveAt } from '../src/modules/hero/hero.service.js';
+import { buildOrgsCoverageSummary, buildPublicInstitutionsIndex } from '../src/modules/orgs/orgs.service.js';
 
 describe('Phase 2 CMS & Hero Manager v2 Logic & Security Guardrails', () => {
   it('evaluates half-open spotlight schedule intervals accurately (back-to-back allowed, overlap rejected)', () => {
@@ -143,5 +144,71 @@ describe('Phase 2 CMS & Hero Manager v2 Logic & Security Guardrails', () => {
         slides: [makeSlide(1, 3000, 500), makeSlide(2), makeSlide(3), makeSlide(4)],
       }).success,
     ).toBe(false);
+  });
+
+  it('aggregates public orgs coverage per state and handles unseeded fallback states', () => {
+    const summary = buildOrgsCoverageSummary(
+      [
+        { _id: 'st-lagos', name: 'Lagos', slug: 'lagos', code: 'LA', zone: 'South West' },
+        { _id: 'st-oyo', name: 'Oyo', slug: 'oyo', code: 'OY', zone: 'South West' },
+        { name: 'FCT Abuja', slug: 'fct-abuja', code: 'FC', zone: 'North Central' },
+      ],
+      [
+        { _id: 'st-lagos', activeCount: 5, verifiedCount: 4 },
+        { _id: 'st-oyo', activeCount: 2, verifiedCount: 1 },
+      ],
+    );
+
+    expect(summary.totals).toEqual({
+      totalStates: 3,
+      coveredStates: 2,
+      activeFellowships: 7,
+      verifiedFellowships: 5,
+    });
+    expect(summary.states[0]).toMatchObject({
+      slug: 'lagos',
+      fellowshipCount: 5,
+      verifiedCount: 4,
+    });
+    expect(summary.states[2]).toMatchObject({
+      id: null,
+      slug: 'fct-abuja',
+      fellowshipCount: 0,
+      verifiedCount: 0,
+    });
+  });
+
+  it('builds a lean public institutions index mapped to state slugs and skips orphaned rows', () => {
+    const items = buildPublicInstitutionsIndex([
+      {
+        _id: 'inst-1',
+        name: 'University of Lagos',
+        slug: 'unilag',
+        type: 'university',
+        verified: true,
+        stateId: { name: 'Lagos', slug: 'lagos', code: 'LA' },
+      },
+      {
+        _id: 'inst-orphan',
+        name: 'Unlinked School',
+        slug: 'unlinked',
+        type: 'polytechnic',
+        verified: false,
+        stateId: null,
+      },
+    ]);
+
+    expect(items).toEqual([
+      {
+        id: 'inst-1',
+        name: 'University of Lagos',
+        slug: 'unilag',
+        stateSlug: 'lagos',
+        stateName: 'Lagos',
+        stateCode: 'LA',
+        type: 'university',
+        verified: true,
+      },
+    ]);
   });
 });

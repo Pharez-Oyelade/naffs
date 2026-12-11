@@ -6,10 +6,12 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsInput = {
   tagline: 'Connecting Foursquare student fellowships across campuses in Nigeria.',
   navLinks: [
     { label: 'Home', href: '/' },
+    { label: 'Fellowships', href: '/fellowships' },
     { label: 'About', href: '/about' },
     { label: 'Leadership', href: '/leadership' },
   ],
   footerLinks: [
+    { label: 'Find a Fellowship', href: '/fellowships' },
     { label: 'About NaFFS', href: '/about' },
     { label: 'Leadership', href: '/leadership' },
     { label: 'Admin Portal', href: '/admin' },

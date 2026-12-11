@@ -1,9 +1,15 @@
 import type { Metadata } from 'next';
 import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
+import { FindFellowshipSection } from '@/components/public/FindFellowshipSection';
 import { HeroSection } from '@/components/public/HeroSection';
 import { UpcomingEventsSection } from '@/components/public/UpcomingEventsSection';
 import { WhoWeAreSection } from '@/components/public/WhoWeAreSection';
-import { getPublicCmsPageData, getPublicHeroData } from '@/lib/publicApi';
+import {
+  getPublicCmsPageData,
+  getPublicHeroData,
+  getPublicInstitutionsIndex,
+  getPublicOrgsCoverage,
+} from '@/lib/publicApi';
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPublicCmsPageData('home');
@@ -14,13 +20,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [hero, homePage] = await Promise.all([
+  const [hero, homePage, orgsCoverage, institutions] = await Promise.all([
     getPublicHeroData(),
     getPublicCmsPageData('home'),
+    getPublicOrgsCoverage(),
+    getPublicInstitutionsIndex(),
   ]);
 
   const blocks = (homePage?.blocks ?? []).filter(
-    (b) => b.blockType !== 'hero_structured' && b.blockType !== 'featured_events',
+    (b) =>
+      b.blockType !== 'hero_structured' &&
+      b.blockType !== 'featured_events' &&
+      b.blockType !== 'fellowship_finder_strip',
   );
 
   return (
@@ -30,6 +41,8 @@ export default async function HomePage() {
       <UpcomingEventsSection />
 
       <WhoWeAreSection />
+
+      <FindFellowshipSection coverage={orgsCoverage} institutions={institutions} />
 
       {blocks.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-5 sm:py-16">

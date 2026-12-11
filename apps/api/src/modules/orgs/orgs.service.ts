@@ -44,6 +44,111 @@ export async function listStates() {
   return StateModel.find().sort({ name: 1 }).lean();
 }
 
+export interface StateCoverageItem {
+  id: string | null;
+  name: string;
+  slug: string;
+  code: string;
+  zone: string | null;
+  fellowshipCount: number;
+  verifiedCount: number;
+}
+
+export interface OrgsCoveragePayload {
+  states: StateCoverageItem[];
+  totals: {
+    totalStates: number;
+    coveredStates: number;
+    activeFellowships: number;
+    verifiedFellowships: number;
+  };
+}
+
+export function buildOrgsCoverageSummary(
+  states: ReadonlyArray<{
+    _id?: unknown;
+    name: string;
+    slug: string;
+    code: string;
+    zone?: string | null;
+  }>,
+  countRows: ReadonlyArray<{
+    _id: unknown;
+    activeCount: number;
+    verifiedCount: number;
+  }>,
+): OrgsCoveragePayload {
+  const countsByStateId = new Map<string, { activeCount: number; verifiedCount: number }>();
+  for (const row of countRows) {
+    if (row._id !== null && row._id !== undefined) {
+      countsByStateId.set(String(row._id), {
+        activeCount: row.activeCount,
+        verifiedCount: row.verifiedCount,
+      });
+    }
+  }
+
+  let coveredStates = 0;
+  let activeFellowships = 0;
+  let verifiedFellowships = 0;
+
+  const items: StateCoverageItem[] = states.map((state) => {
+    const id = state._id !== undefined && state._id !== null ? String(state._id) : null;
+    const stats = id ? countsByStateId.get(id) : undefined;
+    const fellowshipCount = stats?.activeCount ?? 0;
+    const verifiedCount = stats?.verifiedCount ?? 0;
+
+    if (fellowshipCount > 0) coveredStates += 1;
+    activeFellowships += fellowshipCount;
+    verifiedFellowships += verifiedCount;
+
+    return {
+      id,
+      name: state.name,
+      slug: state.slug,
+      code: state.code,
+      zone: state.zone ?? null,
+      fellowshipCount,
+      verifiedCount,
+    };
+  });
+
+  return {
+    states: items,
+    totals: {
+      totalStates: items.length,
+      coveredStates,
+      activeFellowships,
+      verifiedFellowships,
+    },
+  };
+}
+
+export async function getPublicOrgsCoverage(): Promise<OrgsCoveragePayload> {
+  const [dbStates, countRows] = await Promise.all([
+    StateModel.find().sort({ name: 1 }).lean(),
+    FellowshipModel.aggregate<{
+      _id: mongoose.Types.ObjectId;
+      activeCount: number;
+      verifiedCount: number;
+    }>([
+      { $match: { status: 'active' } },
+      {
+        $group: {
+          _id: '$stateId',
+          activeCount: { $sum: 1 },
+          verifiedCount: {
+            $sum: { $cond: [{ $eq: ['$verified', true] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+  ]);
+
+  const sourceStates = dbStates.length > 0 ? dbStates : NIGERIAN_STATES;
+  return buildOrgsCoverageSummary(sourceStates, countRows);
+}
+
 export async function seedNigerianStates(audit?: AuditActorCtx) {
   const ops = NIGERIAN_STATES.map((state) => ({
     updateOne: {
@@ -79,6 +184,85 @@ export async function seedNigerianStates(audit?: AuditActorCtx) {
     total: NIGERIAN_STATES.length,
     upserted: result.upsertedCount,
     modified: result.modifiedCount,
+  };
+}
+
+export interface PublicInstitutionOption {
+  id: string;
+  name: string;
+  slug: string;
+  stateSlug: string;
+  stateName: string;
+  stateCode: string;
+  type: string;
+  verified: boolean;
+}
+
+export function buildPublicInstitutionsIndex(
+  rows: ReadonlyArray<{
+    _id: unknown;
+    name: string;
+    slug: string;
+    type: string;
+    verified?: boolean;
+    stateId?:
+      | {
+          name?: string;
+          slug?: string;
+          code?: string;
+        }
+      | unknown
+      | null;
+  }>,
+): PublicInstitutionOption[] {
+  const result: PublicInstitutionOption[] = [];
+
+  for (const row of rows) {
+    const stateObj =
+      row.stateId && typeof row.stateId === 'object' && 'slug' in row.stateId
+        ? (row.stateId as { name?: string; slug?: string; code?: string })
+        : null;
+    if (!stateObj?.slug) continue;
+
+    result.push({
+      id: String(row._id),
+      name: row.name,
+      slug: row.slug,
+      stateSlug: stateObj.slug,
+      stateName: stateObj.name ?? stateObj.slug,
+      stateCode: stateObj.code ?? '',
+      type: row.type,
+      verified: Boolean(row.verified),
+    });
+  }
+
+  return result;
+}
+
+export async function listPublicInstitutionsIndex(stateSlug?: string): Promise<{
+  items: PublicInstitutionOption[];
+}> {
+  const filter: Record<string, unknown> = {};
+  if (stateSlug?.trim()) {
+    const matchedState = await StateModel.findOne({
+      slug: stateSlug.trim().toLowerCase(),
+    })
+      .select('_id')
+      .lean();
+    if (!matchedState) {
+      return { items: [] };
+    }
+    filter.stateId = matchedState._id;
+  }
+
+  const rows = await InstitutionModel.find(filter)
+    .select('name slug stateId type verified')
+    .populate('stateId', 'name slug code')
+    .sort({ name: 1 })
+    .lean();
+
+  return {
+    items: buildPublicInstitutionsIndex(rows),
   };
 }
 
@@ -212,6 +396,7 @@ export function toPublicFellowshipDto(doc: Record<string, unknown>) {
 export async function listFellowships(params: {
   publicOnly: boolean;
   stateId?: string;
+  stateSlug?: string;
   institutionId?: string;
   verified?: boolean;
   status?: string;
@@ -234,6 +419,19 @@ export async function listFellowships(params: {
       throw new AppError(400, 'INVALID_ID', 'Invalid stateId');
     }
     filter.stateId = new mongoose.Types.ObjectId(params.stateId);
+  } else if (params.stateSlug?.trim()) {
+    const matchedState = await StateModel.findOne({
+      slug: params.stateSlug.trim().toLowerCase(),
+    })
+      .select('_id')
+      .lean();
+    if (!matchedState) {
+      return {
+        items: [],
+        pagination: { page, limit, total: 0, pages: 1 },
+      };
+    }
+    filter.stateId = matchedState._id;
   }
   if (params.institutionId) {
     if (!mongoose.isValidObjectId(params.institutionId)) {
@@ -247,7 +445,10 @@ export async function listFellowships(params: {
   if (params.q?.trim()) {
     const escaped = params.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const matchedInstitutions = await InstitutionModel.find({
-      name: { $regex: escaped, $options: 'i' },
+      $or: [
+        { name: { $regex: escaped, $options: 'i' } },
+        { slug: { $regex: escaped, $options: 'i' } },
+      ],
     })
       .select('_id')
       .lean();

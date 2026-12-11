@@ -3,17 +3,39 @@
 :root {
   color-scheme: light;
 
-  /* Provisional NaFFS Brand & Surface Tokens (replaceable once leadership confirms official palette) */
+  /*
+   * Active Theme: Extracted from NaFFS Official Crest (/naffs-logo.png)
+   * Dominant Crest Oxblood (#36070c / #561018) + Burnished Crest Gold (#e0a938 / #94600c) + Parchment Ivory (#fbf8f3)
+   *
+   * Previous Default (Navy & Amber — 1-block revert if preferred):
+   *   --surface-ivory: #fbf8f3;
+   *   --surface-muted: #f2ece2;
+   *   --brand-navy: #0b1f3a;
+   *   --brand-navy-deep: #071529;
+   *   --brand-navy-soft: #17345c;
+   *   --brand-amber: #b45309;
+   *   --brand-amber-bright: #f59e0b;
+   *   --brand-amber-light: #fbbf24;
+   *   --brand-shadow-rgb: 11 31 58;
+   *   --brand-glow-rgb: 245 158 11;
+   *   --text-primary: #0f172a;
+   *   --text-secondary: #334155;
+   *   --border-subtle: #cbd5e1;
+   */
   --surface-ivory: #fbf8f3;
   --surface-card: #ffffff;
-  --surface-muted: #f2ece2;
-  --brand-navy: #0b1f3a;
-  --brand-navy-soft: #17345c;
-  --brand-amber: #b45309; /* >= 4.5:1 contrast on ivory/white */
-  --brand-amber-bright: #f59e0b;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --border-subtle: #cbd5e1;
+  --surface-muted: #f4ece3;
+  --brand-navy: #36070c;         /* Deep Crest Oxblood (16.6:1 on ivory, 17.6:1 w/ white) */
+  --brand-navy-deep: #220307;    /* Midnight Oxblood for dark photo scrims */
+  --brand-navy-soft: #561018;    /* Heritage Crimson hover state (14.2:1 w/ white) */
+  --brand-amber: #94600c;        /* Burnished Gold text on ivory/white (5.03:1 AA) */
+  --brand-amber-bright: #e0a938; /* Crest Gold button fill (8.3:1 w/ oxblood text) */
+  --brand-amber-light: #f0c259;  /* Luminous Gold accents on dark oxblood (10.5:1 AAA) */
+  --brand-shadow-rgb: 54 7 12;
+  --brand-glow-rgb: 224 169 56;
+  --text-primary: #1c0b0e;
+  --text-secondary: #523c40;
+  --border-subtle: #dfd1c6;
 
   /* High-Contrast Outdoor Check-In Tokens (always paired with icon + text) */
   --checkin-valid-bg: #14532d;
@@ -159,11 +181,57 @@ dialog::backdrop {
   border: 1px solid transparent;
 }
 
+.site-header .brand-wordmark-slot {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin-inline-start: 0.625rem;
+}
+
+.site-header .brand-wordmark-clip {
+  min-inline-size: 0;
+}
+
 .site-header[data-scrolled='true'] .brand-link {
-  border-color: rgba(11, 31, 58, 0.12);
-  background: rgba(255, 255, 255, 0.92);
+  border-color: rgb(var(--brand-shadow-rgb) / 0.14);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px -14px rgba(11, 31, 58, 0.22);
+  box-shadow: 0 10px 28px -14px rgb(var(--brand-shadow-rgb) / 0.24);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-header .brand-link {
+    transition:
+      background-color 360ms ease-out,
+      border-color 360ms ease-out,
+      box-shadow 360ms ease-out,
+      padding-inline 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .site-header .brand-wordmark-slot {
+    transition:
+      grid-template-columns 560ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-inline-start 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .site-header .brand-wordmark-text {
+    transition:
+      translate 520ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 380ms ease-out;
+  }
+
+  .site-header[data-brand-compact='true'] .brand-link:not(:focus-visible) {
+    padding-inline: 0.625rem;
+  }
+
+  .site-header[data-brand-compact='true'] .brand-link:not(:focus-visible) .brand-wordmark-slot {
+    grid-template-columns: 0fr;
+    margin-inline-start: 0;
+  }
+
+  .site-header[data-brand-compact='true'] .brand-link:not(:focus-visible) .brand-wordmark-text {
+    translate: -100% 0;
+    opacity: 0;
+  }
 }
 
 .site-header.is-measuring * {
@@ -186,16 +254,16 @@ dialog::backdrop {
   max-block-size: calc(100dvh - 6rem);
   margin-block-start: 0.625rem;
   padding: 0.5rem;
-  border: 1px solid rgba(11, 31, 58, 0.14);
+  border: 1px solid rgb(var(--brand-shadow-rgb) / 0.14);
   border-radius: 1.25rem;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
-  box-shadow: 0 18px 40px -16px rgba(11, 31, 58, 0.24);
+  box-shadow: 0 18px 40px -16px rgb(var(--brand-shadow-rgb) / 0.26);
   overflow: auto;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .site-header:not(.is-wide) .site-menu {
+  .site-header.is-collapsed .site-menu {
     opacity: 0;
     translate: 0 -6px;
     transition:
@@ -206,13 +274,13 @@ dialog::backdrop {
     transition-behavior: allow-discrete;
   }
 
-  .site-header:not(.is-wide) .site-menu:is(:popover-open, .\:popover-open) {
+  .site-header.is-collapsed .site-menu:is(:popover-open, .\:popover-open) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .site-header:not(.is-wide) .site-menu:is(:popover-open, .\:popover-open) {
+    .site-header.is-collapsed .site-menu:is(:popover-open, .\:popover-open) {
       opacity: 0;
       translate: 0 -6px;
     }
@@ -221,6 +289,51 @@ dialog::backdrop {
 
 @supports not selector(:popover-open) {
   .site-header .site-menu[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* Pre-hydration wide desktop styles prevent mobile menu flash before ResizeObserver syncs */
+@media (min-width: 768px) {
+  .site-header:not(.is-collapsed) .header-inner {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .site-header:not(.is-collapsed) .brand-link {
+    justify-self: start;
+  }
+
+  .site-header:not(.is-collapsed) .site-nav {
+    justify-self: center;
+  }
+
+  .site-header:not(.is-collapsed) .menu-button {
+    display: none;
+  }
+
+  .site-header:not(.is-collapsed) .site-menu {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    inline-size: auto;
+    max-inline-size: none;
+    block-size: auto;
+    max-block-size: none;
+    overflow: visible;
+    margin: 0;
+    padding: 0.3125rem;
+    border: 1px solid rgb(var(--brand-shadow-rgb) / 0.13);
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px -14px rgb(var(--brand-shadow-rgb) / 0.24);
+  }
+
+  .site-header:not(.is-collapsed) .site-menu::backdrop {
     display: none;
   }
 }
@@ -256,11 +369,11 @@ dialog::backdrop {
   overflow: visible;
   margin: 0;
   padding: 0.3125rem;
-  border: 1px solid rgba(11, 31, 58, 0.12);
+  border: 1px solid rgb(var(--brand-shadow-rgb) / 0.13);
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px -14px rgba(11, 31, 58, 0.22);
+  box-shadow: 0 10px 28px -14px rgb(var(--brand-shadow-rgb) / 0.24);
 }
 
 .site-header.is-wide .site-menu::backdrop {
@@ -271,7 +384,7 @@ dialog::backdrop {
   background-color: var(--brand-navy);
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 4px 12px -6px rgba(11, 31, 58, 0.45);
+  box-shadow: 0 4px 12px -6px rgb(var(--brand-shadow-rgb) / 0.45);
 }
 
 .site-nav-link[aria-current='page']:hover {
@@ -303,8 +416,9 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Use backwards (not both/forwards) so scroll-triggered translate/opacity transitions can override after load */
   .brand-wordmark-text {
-    animation: naffs-brand-slide-in 680ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+    animation: naffs-brand-slide-in 680ms cubic-bezier(0.22, 1, 0.36, 1) 140ms backwards;
   }
 
   .hero-enter-title {
@@ -344,7 +458,7 @@ dialog::backdrop {
 @media (hover: hover) and (pointer: fine) {
   .naffs-interactive-btn:hover {
     translate: 0 -1px;
-    box-shadow: 0 8px 20px -10px rgba(11, 31, 58, 0.28);
+    box-shadow: 0 8px 20px -10px rgb(var(--brand-shadow-rgb) / 0.3);
   }
 
   .naffs-interactive-btn:hover:active {
@@ -357,7 +471,7 @@ dialog::backdrop {
   background-color: var(--surface-ivory);
   background-image: radial-gradient(
     ellipse 78% 55% at 50% 0%,
-    rgba(245, 158, 11, 0.09),
+    rgb(var(--brand-glow-rgb) / 0.13),
     transparent 70%
   );
 }
@@ -438,7 +552,7 @@ dialog::backdrop {
 
 /* Editorial Major Events Showcase (container-aware cards + subtle image hover) */
 .naffs-events-band :where(a:any-link, button):focus-visible {
-  outline: 3px solid #fbbf24;
+  outline: 3px solid var(--brand-amber-light);
   outline-offset: 3px;
 }
 
@@ -464,5 +578,43 @@ dialog::backdrop {
 @container (width < 340px) {
   .event-companion-body {
     padding: 1.25rem;
+  }
+}
+
+/* Who We Are: Single-row accessible tabs with border-based indicator (survives forced-colors) */
+.who-tablist {
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  overscroll-behavior-x: contain;
+}
+
+.who-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.who-tab {
+  scroll-snap-align: start;
+  touch-action: manipulation;
+}
+
+.who-tab[aria-selected='true'] {
+  color: var(--brand-navy);
+}
+
+.who-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--brand-amber-bright);
+}
+
+.who-tabpanel:focus-visible {
+  outline: 3px solid var(--brand-navy);
+  outline-offset: -3px;
+}
+
+@media (forced-colors: active) {
+  .who-tab[aria-selected='true']::after {
+    border-block-end-color: Highlight;
   }
 }

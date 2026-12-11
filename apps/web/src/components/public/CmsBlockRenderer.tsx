@@ -133,7 +133,7 @@ export function CmsBlockRenderer({
               block.tone === 'navy'
                 ? 'bg-[var(--brand-navy)] text-white'
                 : block.tone === 'amber'
-                  ? 'bg-[#fef3c7] text-[#0b1f3a] border border-amber-300'
+                  ? 'bg-[#fef3c7] text-[var(--brand-navy)] border border-amber-300'
                   : 'bg-white text-[var(--text-primary)] border border-[var(--border-subtle)]';
             return (
               <section key={block.id} className={`rounded-2xl p-8 ${toneStyles}`}>
@@ -147,7 +147,7 @@ export function CmsBlockRenderer({
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link
                     href={block.primaryCta.href}
-                    className="inline-flex min-h-11 items-center rounded-lg bg-[#f59e0b] px-5 py-2.5 text-sm font-bold text-[#0b1f3a] hover:bg-[#fbbf24]"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-[var(--brand-amber-bright)] px-5 py-2.5 text-sm font-bold text-[var(--brand-navy)] hover:bg-[var(--brand-amber-light)]"
                   >
                     {block.primaryCta.label}
                   </Link>

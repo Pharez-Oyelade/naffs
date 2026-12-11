@@ -28,7 +28,7 @@ export default async function DynamicCmsPage({ params }: PageProps) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 pb-10 pt-24 sm:px-6 sm:pb-12 sm:pt-28">
+    <div className="mx-auto max-w-7xl space-y-8 px-4 pb-10 pt-24 sm:px-5 sm:pb-12 sm:pt-28">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 tabIndex={-1} className="text-3xl font-bold text-[var(--brand-navy)] sm:text-4xl">

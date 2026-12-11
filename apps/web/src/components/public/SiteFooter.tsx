@@ -1,14 +1,25 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { SiteSettingsInput } from '@naffs/shared';
 
 export function SiteFooter({ settings }: { settings: SiteSettingsInput }) {
   return (
     <footer className="mt-16 border-t border-[var(--border-subtle)] bg-white">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
         <div>
-          <p className="text-base font-bold text-[var(--brand-navy)]">
-            {settings.organizationName}
-          </p>
+          <div className="flex items-center gap-3">
+            <Image
+              src="/naffs-logo.png"
+              alt=""
+              width={162}
+              height={193}
+              loading="lazy"
+              className="h-10 w-auto shrink-0 object-contain"
+            />
+            <p className="text-base font-bold text-[var(--brand-navy)]">
+              {settings.organizationName}
+            </p>
+          </div>
           {settings.tagline ? (
             <p className="mt-2 text-sm text-[var(--text-secondary)]">{settings.tagline}</p>
           ) : null}

@@ -1,55 +1,103 @@
 'use client';
 
 import { Menu } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { SiteSettingsInput } from '@naffs/shared';
 
 function NaFFSEmblem() {
   return (
-    <span
-      className="brand-emblem relative z-10 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--brand-navy)] text-[var(--surface-ivory)] shadow-xs"
-      aria-hidden="true"
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <rect
-          x="3.25"
-          y="3.25"
-          width="17.5"
-          height="17.5"
-          rx="4.25"
-          stroke="currentColor"
-          strokeOpacity="0.28"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M7.5 16.75V7.25L14.5 16.75V7.25"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="17.5" cy="7.5" r="2.1" fill="var(--brand-amber-bright)" />
-      </svg>
-    </span>
+    <Image
+      src="/naffs-logo.png"
+      alt=""
+      width={162}
+      height={193}
+      priority
+      className="brand-emblem relative z-10 h-8 w-auto shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(54,7,12,0.18)] sm:h-9"
+    />
   );
 }
 
-function subscribeWindowScroll(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  window.addEventListener('scroll', onStoreChange, { passive: true });
-  return () => window.removeEventListener('scroll', onStoreChange);
+type HeaderScrollMode = 'top' | 'scrolled-expanded' | 'scrolled-compact';
+
+const SCROLL_PILL_THRESHOLD = 24;
+const BRAND_COMPACT_THRESHOLD = 260;
+const DIRECTION_DEADBAND = 24;
+
+let currentScrollMode: HeaderScrollMode = 'top';
+let scrollAnchorY = 0;
+let scrollListenersCount = 0;
+const scrollSubscribers = new Set<() => void>();
+
+function evaluateScrollMode(): HeaderScrollMode {
+  if (typeof window === 'undefined') return 'top';
+  const y = Math.max(0, window.scrollY);
+
+  if (y <= SCROLL_PILL_THRESHOLD) {
+    scrollAnchorY = y;
+    return 'top';
+  }
+
+  if (y <= BRAND_COMPACT_THRESHOLD) {
+    scrollAnchorY = y;
+    return 'scrolled-expanded';
+  }
+
+  if (currentScrollMode === 'scrolled-compact') {
+    if (y > scrollAnchorY) {
+      scrollAnchorY = y;
+      return 'scrolled-compact';
+    }
+    if (scrollAnchorY - y >= DIRECTION_DEADBAND) {
+      scrollAnchorY = y;
+      return 'scrolled-expanded';
+    }
+    return 'scrolled-compact';
+  }
+
+  // Currently expanded (or entering from top)
+  if (y < scrollAnchorY) {
+    scrollAnchorY = y;
+    return 'scrolled-expanded';
+  }
+  if (y - scrollAnchorY >= DIRECTION_DEADBAND) {
+    scrollAnchorY = y;
+    return 'scrolled-compact';
+  }
+  return 'scrolled-expanded';
 }
 
-function getIsScrolledSnapshot(): boolean {
-  return typeof window !== 'undefined' && window.scrollY > 24;
+function handleGlobalScroll() {
+  const next = evaluateScrollMode();
+  if (next !== currentScrollMode) {
+    currentScrollMode = next;
+    scrollSubscribers.forEach((cb) => cb());
+  }
+}
+
+function subscribeHeaderScrollMode(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  scrollSubscribers.add(onStoreChange);
+  if (scrollListenersCount === 0) {
+    scrollAnchorY = Math.max(0, window.scrollY);
+    currentScrollMode = evaluateScrollMode();
+    window.addEventListener('scroll', handleGlobalScroll, { passive: true });
+  }
+  scrollListenersCount += 1;
+
+  return () => {
+    scrollSubscribers.delete(onStoreChange);
+    scrollListenersCount = Math.max(0, scrollListenersCount - 1);
+    if (scrollListenersCount === 0) {
+      window.removeEventListener('scroll', handleGlobalScroll);
+    }
+  };
+}
+
+function getHeaderScrollModeSnapshot(): HeaderScrollMode {
+  return currentScrollMode;
 }
 
 export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
@@ -59,13 +107,15 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   const innerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const lastCollapsedWidthRef = useRef(0);
-  const isScrolled = useSyncExternalStore(
-    subscribeWindowScroll,
-    getIsScrolledSnapshot,
-    () => false,
+  const scrollMode = useSyncExternalStore(
+    subscribeHeaderScrollMode,
+    getHeaderScrollModeSnapshot,
+    () => 'top',
   );
+  const isScrolled = scrollMode !== 'top';
+  const isBrandCompact = scrollMode === 'scrolled-compact';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
     const menu = menuRef.current;
@@ -88,6 +138,7 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
         menu.matches(':popover-open');
 
       header.classList.add('is-measuring');
+      header.classList.remove('is-collapsed');
       header.classList.add('is-wide');
       menu.removeAttribute('popover');
 
@@ -95,9 +146,11 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
 
       if (fitsInline) {
         header.classList.add('is-wide');
+        header.classList.remove('is-collapsed');
         menu.removeAttribute('popover');
       } else {
         header.classList.remove('is-wide');
+        header.classList.add('is-collapsed');
         menu.setAttribute('popover', 'auto');
         lastCollapsedWidthRef.current = currentWidth;
         if (wasOpen && typeof menu.showPopover === 'function') {
@@ -129,21 +182,24 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
     <header
       ref={headerRef}
       data-scrolled={isScrolled ? 'true' : undefined}
+      data-brand-compact={isBrandCompact ? 'true' : undefined}
       className="site-header pointer-events-none fixed inset-x-0 top-0 z-40"
     >
       <div
         ref={innerRef}
-        className="header-inner mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-3.5 sm:px-6 sm:py-4"
+        className="header-inner mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3.5 sm:px-5 sm:py-4"
       >
         <Link
           href="/"
           aria-label={`${settings.shortName} — ${settings.organizationName}`}
-          className="brand-link pointer-events-auto group inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-[var(--brand-navy)] transition-[background-color,border-color,box-shadow] duration-200"
+          className="brand-link pointer-events-auto group inline-flex items-center rounded-full py-1.5 pl-3 pr-4 text-[var(--brand-navy)]"
         >
           <NaFFSEmblem />
-          <span className="brand-wordmark-clip inline-flex overflow-hidden">
-            <span className="brand-wordmark-text text-lg font-extrabold tracking-tight text-[var(--brand-navy)]">
-              {settings.shortName}
+          <span className="brand-wordmark-slot">
+            <span className="brand-wordmark-clip inline-flex overflow-hidden">
+              <span className="brand-wordmark-text text-lg font-extrabold tracking-tight text-[var(--brand-navy)]">
+                {settings.shortName}
+              </span>
             </span>
           </span>
         </Link>
@@ -151,7 +207,7 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
         <nav className="site-nav pointer-events-auto flex items-center" aria-label="Primary">
           <button
             type="button"
-            className="menu-button naffs-interactive-btn inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--brand-navy)]/14 bg-white/95 px-4 py-2 text-sm font-semibold text-[var(--brand-navy)] shadow-[0_8px_22px_-12px_rgba(11,31,58,0.22)] backdrop-blur-md hover:border-[var(--brand-navy)]/35 hover:bg-white"
+            className="menu-button naffs-interactive-btn inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--brand-navy)]/15 bg-white/95 px-4 py-2 text-sm font-semibold text-[var(--brand-navy)] shadow-[0_8px_22px_-12px_rgb(var(--brand-shadow-rgb)/0.24)] backdrop-blur-md hover:border-[var(--brand-navy)]/35 hover:bg-white"
             popoverTarget={menuId}
             popoverTargetAction="toggle"
             aria-controls={menuId}

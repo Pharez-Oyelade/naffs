@@ -339,7 +339,7 @@ export function HeroImageStrip({ slides }: { slides: HeroSlideItem[] }) {
               className="hero-gallery-item shrink-0"
               style={{ aspectRatio: `${slide.width} / ${slide.height}` }}
             >
-              <div className="hero-slide-frame relative h-full w-full overflow-hidden rounded-2xl border border-[var(--brand-navy)]/12 bg-[var(--surface-muted)] shadow-[0_18px_40px_-18px_rgba(11,31,58,0.28)] sm:rounded-[1.6rem]">
+              <div className="hero-slide-frame relative h-full w-full overflow-hidden rounded-2xl border border-[var(--brand-navy)]/12 bg-[var(--surface-muted)] shadow-[0_18px_40px_-18px_rgb(var(--brand-shadow-rgb)/0.3)] sm:rounded-[1.6rem]">
                 {isLocalAsset ? (
                   <Image
                     src={slide.src}

@@ -81,10 +81,10 @@ export function UpcomingEventsSection({
       {/* Subtle warm radial glow anchoring the dark architectural band */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(245,158,11,0.12),transparent_72%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgb(var(--brand-glow-rgb)/0.16),transparent_72%)]"
       />
 
-      <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-5">
         {/* Asymmetric editorial intro row */}
         <div className="grid items-end gap-6 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-7">
@@ -101,7 +101,7 @@ export function UpcomingEventsSection({
           </div>
 
           <div className="lg:col-span-5 lg:pb-1">
-            <p className="text-base leading-relaxed text-slate-300">
+            <p className="text-base leading-relaxed text-stone-200/90">
               Across universities, polytechnics, and colleges in all 36 states, students set aside
               these landmark gatherings to worship, sharpen their calling, and build relationships
               that outlast campus. Come with your fellowship or join on your own.
@@ -112,7 +112,7 @@ export function UpcomingEventsSection({
         {/* Asymmetric two-experience editorial showcase */}
         <div className="mt-12 grid gap-6 lg:mt-14 lg:grid-cols-12 lg:gap-7">
           {/* Experience 01: Full-bleed photographic flagship monolith */}
-          <article className="event-feature-card event-feature-card--flagship group relative flex min-h-[500px] flex-col justify-end overflow-hidden rounded-[1.75rem] border border-white/14 bg-[#071529] shadow-[0_28px_64px_-24px_rgba(0,0,0,0.55)] sm:min-h-[530px] sm:justify-between lg:col-span-7 lg:min-h-[580px]">
+          <article className="event-feature-card event-feature-card--flagship group relative flex min-h-[500px] flex-col justify-end overflow-hidden rounded-[1.75rem] border border-white/15 bg-[var(--brand-navy-deep)] shadow-[0_28px_64px_-24px_rgba(0,0,0,0.55)] sm:min-h-[530px] sm:justify-between lg:col-span-7 lg:min-h-[580px]">
             <Image
               src={flagship.image.src}
               alt={flagship.image.alt}
@@ -127,7 +127,7 @@ export function UpcomingEventsSection({
             {/* Balanced bottom-up scrim keeping faces luminous above while ensuring high contrast on lower copy */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071529] via-[#071529]/82 via-44% to-transparent sm:via-[#071529]/72 sm:via-42% sm:to-[#071529]/15"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[var(--brand-navy-deep)] via-[var(--brand-navy-deep)]/82 via-44% to-transparent sm:via-[var(--brand-navy-deep)]/74 sm:via-42% sm:to-[var(--brand-navy-deep)]/15"
             />
 
             <header className="relative z-10 hidden items-center justify-between gap-3 p-6 sm:flex sm:p-8">
@@ -150,21 +150,21 @@ export function UpcomingEventsSection({
                 </p>
               </div>
 
-              <dl className="hidden gap-3 border-y border-white/15 py-4 text-xs text-slate-200 sm:grid sm:grid-cols-3">
+              <dl className="hidden gap-3 border-y border-white/15 py-4 text-xs text-stone-200 sm:grid sm:grid-cols-3">
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#fbbf24]">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-amber-light)]">
                     Cadence
                   </dt>
                   <dd className="mt-0.5 font-medium text-white">{flagship.timingLabel}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#fbbf24]">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-amber-light)]">
                     Attendance
                   </dt>
                   <dd className="mt-0.5 font-medium text-white">{flagship.audienceLabel}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#fbbf24]">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-amber-light)]">
                     Setting
                   </dt>
                   <dd className="mt-0.5 font-medium text-white">{flagship.locationLabel}</dd>
@@ -174,7 +174,7 @@ export function UpcomingEventsSection({
               <footer className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <Link
                   href={flagship.ctaHref}
-                  className="naffs-interactive-btn group/cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand-amber-bright)] px-6 py-3 text-sm font-bold text-[#0b1f3a] hover:bg-[#fbbf24]"
+                  className="naffs-interactive-btn group/cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand-amber-bright)] px-6 py-3 text-sm font-bold text-[var(--brand-navy)] hover:bg-[var(--brand-amber-light)]"
                 >
                   <span>{flagship.ctaLabel}</span>
                   <span className="visually-hidden"> for {flagship.title}</span>
@@ -183,7 +183,7 @@ export function UpcomingEventsSection({
                     aria-hidden="true"
                   />
                 </Link>
-                <span className="text-xs font-medium text-slate-300">
+                <span className="text-xs font-medium text-stone-200/85">
                   Registration window announced here first
                 </span>
               </footer>
@@ -264,12 +264,12 @@ export function UpcomingEventsSection({
         </div>
 
         {/* Quiet community participation reassurance strip */}
-        <div className="mt-10 flex flex-col gap-3 border-t border-white/14 pt-7 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-3 border-t border-white/15 pt-7 text-sm text-stone-200/90 sm:flex-row sm:items-center sm:justify-between">
           <p className="max-w-2xl leading-relaxed">
             Whether you are traveling with a full campus delegation or registering on your own,
             every participant receives an instant offline-verified QR pass for fast gate check-in.
           </p>
-          <p className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-[#fbbf24]">
+          <p className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--brand-amber-light)]">
             All 36 States &amp; FCT Invited
           </p>
         </div>

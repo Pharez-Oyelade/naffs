@@ -19,7 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ATTENDEE_ROLE_LABELS,
   AttendeeRoles,
@@ -198,6 +198,21 @@ function EventEditorModal({
   onSaved: (message: string, slug: string) => void;
 }) {
   const isEdit = Boolean(editing);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
+  }, []);
 
   const [title, setTitle] = useState(editing?.title ?? '');
   const [slug, setSlug] = useState(editing?.slug ?? '');
@@ -348,33 +363,40 @@ function EventEditorModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="event-editor-heading"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#220307]/65 p-4 backdrop-blur-xs"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onClose={() => {
+        if (dialogRef.current) {
+          dialogRef.current.returnValue = '';
+        }
+        onClose();
+      }}
+      className="m-auto max-h-[92vh] w-[min(94vw,56rem)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white p-0 text-[var(--text-primary)] shadow-2xl open:flex open:flex-col backdrop:bg-[#220307]/65 backdrop:backdrop-blur-xs"
     >
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white shadow-2xl">
-        <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-6 py-4">
-          <div>
-            <h2 id="event-editor-heading" className="text-lg font-bold text-[var(--brand-navy)]">
-              {isEdit ? `Edit Event — ${editing?.title}` : 'Create New Event'}
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Configure event dates, registration fee, registration status, homepage popup, and
-              cover artwork.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
-          >
-            Close
-          </button>
-        </header>
+      <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-6 py-4">
+        <div>
+          <h1 id={headingId} className="text-lg font-bold text-[var(--brand-navy)]">
+            {isEdit ? `Edit Event — ${editing?.title}` : 'Create New Event'}
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Configure event dates, registration fee, registration status, homepage popup, and cover
+            artwork.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => dialogRef.current?.close()}
+          className="rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+        >
+          Close
+        </button>
+      </header>
 
-        <form onSubmit={handleSubmit} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+      <form
+        onSubmit={handleSubmit}
+        className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5"
+      >
           {formError ? (
             <div
               role="alert"
@@ -721,7 +743,7 @@ function EventEditorModal({
           />
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" onClick={() => dialogRef.current?.close()}>
               Cancel
             </Button>
             <Button type="submit" disabled={saveMutation.isPending}>
@@ -733,8 +755,7 @@ function EventEditorModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }
 

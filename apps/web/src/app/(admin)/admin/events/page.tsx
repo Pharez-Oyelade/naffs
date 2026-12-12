@@ -207,11 +207,6 @@ function EventEditorModal({
     if (!dialog.open) {
       dialog.showModal();
     }
-    return () => {
-      if (dialog.open) {
-        dialog.close();
-      }
-    };
   }, []);
 
   const [title, setTitle] = useState(editing?.title ?? '');
@@ -372,7 +367,7 @@ function EventEditorModal({
         }
         onClose();
       }}
-      className="m-auto max-h-[92vh] w-[min(94vw,56rem)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white p-0 text-[var(--text-primary)] shadow-2xl open:flex open:flex-col backdrop:bg-[#220307]/65 backdrop:backdrop-blur-xs"
+      className="m-auto max-h-[92vh] w-[min(94vw,56rem)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white p-0 text-[var(--text-primary)] shadow-2xl [&[open]]:flex [&[open]]:flex-col backdrop:bg-[#220307]/65 backdrop:backdrop-blur-xs"
     >
       <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-6 py-4">
         <div>

@@ -9,6 +9,7 @@ import {
 } from '../src/components/public/InstitutionCombobox.js';
 import {
   addDaysToIso,
+  applyRangeSelection,
   compareIsoDates,
   formatPlainDateDisplay,
   plainDateToUtcIso,
@@ -112,5 +113,13 @@ describe('Web workspace checks', () => {
     expect(compareIsoDates('2026-10-31', '2026-10-31')).toBe(0);
     expect(formatPlainDateDisplay('2026-10-28')).toBe('Oct 28, 2026');
     expect(plainDateToUtcIso('2026-10-28', 8)).toBe('2026-10-28T08:00:00.000Z');
+
+    // Two-step range selection: start -> end, reversed swap, and restart from completed range
+    const step1 = applyRangeSelection({ from: '2026-10-01', to: '2026-10-04' }, '2026-10-28');
+    expect(step1).toEqual({ from: '2026-10-28', to: undefined });
+    const step2 = applyRangeSelection(step1, '2026-10-31');
+    expect(step2).toEqual({ from: '2026-10-28', to: '2026-10-31' });
+    const swapped = applyRangeSelection({ from: '2026-10-28', to: undefined }, '2026-10-25');
+    expect(swapped).toEqual({ from: '2026-10-25', to: '2026-10-28' });
   });
 });

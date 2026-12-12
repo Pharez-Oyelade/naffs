@@ -36,24 +36,58 @@ export function DateRangePicker({
     from: startDate || undefined,
     to: endDate || undefined,
   });
+  const draftRangeRef = useRef<IsoDateRange>(draftRange);
+
+  useEffect(() => {
+    draftRangeRef.current = draftRange;
+  }, [draftRange]);
 
   // Keep draftRange synced when parent values change externally (e.g. switching edited event)
   useEffect(() => {
-    setDraftRange({
+    const synced = {
       from: startDate || undefined,
       to: endDate || undefined,
-    });
+    };
+    draftRangeRef.current = synced;
+    setDraftRange(synced);
   }, [startDate, endDate]);
+
+  function commitPartialDraftIfNeeded() {
+    const current = draftRangeRef.current;
+    if (current.from && !current.to) {
+      const finalized = { from: current.from, to: current.from };
+      draftRangeRef.current = finalized;
+      setDraftRange(finalized);
+      onChange({ startDate: current.from, endDate: current.from });
+    }
+  }
 
   // Fallback Escape handler when Popover API is unsupported
   useEffect(() => {
     if (!fallbackOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFallbackOpen(false);
+      if (e.key === 'Escape') {
+        commitPartialDraftIfNeeded();
+        setFallbackOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fallbackOpen]);
+
+  // Commit a single-day range if the native popover is light-dismissed after picking only the start date
+  useEffect(() => {
+    const el = popoverRef.current;
+    if (!el) return;
+    const onToggle = (ev: Event) => {
+      const toggleEv = ev as Event & { newState?: string };
+      if (toggleEv.newState === 'closed') {
+        commitPartialDraftIfNeeded();
+      }
+    };
+    el.addEventListener('toggle', onToggle);
+    return () => el.removeEventListener('toggle', onToggle);
+  });
 
   function supportsNativePopover(): boolean {
     return (
@@ -61,7 +95,10 @@ export function DateRangePicker({
     );
   }
 
-  function closePopover() {
+  function closePopover(commitPartial = true) {
+    if (commitPartial) {
+      commitPartialDraftIfNeeded();
+    }
     if (supportsNativePopover()) {
       try {
         popoverRef.current?.hidePopover();
@@ -75,37 +112,43 @@ export function DateRangePicker({
 
   function handleTriggerClick() {
     if (!supportsNativePopover()) {
-      setFallbackOpen((prev) => !prev);
+      setFallbackOpen((prev) => {
+        if (prev) commitPartialDraftIfNeeded();
+        return !prev;
+      });
     }
   }
 
   function handleCalendarSelect(next: IsoDateRange) {
+    draftRangeRef.current = next;
     setDraftRange(next);
 
     if (next.from && next.to) {
       onChange({ startDate: next.from, endDate: next.to });
-      closePopover();
-    } else if (next.from && !next.to) {
-      // Allow single-day event selection immediately while waiting for optional end date click
-      onChange({ startDate: next.from, endDate: next.from });
+      closePopover(false);
     }
   }
 
-  const hasRange = Boolean(startDate);
-  const displayLabel = !startDate
-    ? placeholder
-    : endDate && compareIsoDates(endDate, startDate) > 0
-      ? `${formatPlainDateDisplay(startDate)} – ${formatPlainDateDisplay(endDate)}`
-      : formatPlainDateDisplay(startDate);
+  const activeFrom = draftRange.from ?? (startDate || undefined);
+  const activeTo = draftRange.from ? draftRange.to : endDate || undefined;
+  const isSelectingEnd = Boolean(draftRange.from && !draftRange.to);
 
-  const selectionHint =
-    draftRange.from && !draftRange.to
-      ? 'Select an end date (or click Done for a 1-day event)'
-      : startDate && endDate && compareIsoDates(endDate, startDate) > 0
-        ? `${formatPlainDateDisplay(startDate)} – ${formatPlainDateDisplay(endDate)}`
-        : startDate
-          ? `Single-day event: ${formatPlainDateDisplay(startDate)}`
-          : 'Click a start date, then click an end date';
+  const hasRange = Boolean(activeFrom);
+  const displayLabel = !activeFrom
+    ? placeholder
+    : isSelectingEnd
+      ? `${formatPlainDateDisplay(activeFrom)} – Select end date`
+      : activeTo && compareIsoDates(activeTo, activeFrom) > 0
+        ? `${formatPlainDateDisplay(activeFrom)} – ${formatPlainDateDisplay(activeTo)}`
+        : formatPlainDateDisplay(activeFrom);
+
+  const selectionHint = isSelectingEnd
+    ? `Start: ${formatPlainDateDisplay(activeFrom)} — click an end date (or Done for a 1-day event)`
+    : activeFrom && activeTo && compareIsoDates(activeTo, activeFrom) > 0
+      ? `${formatPlainDateDisplay(activeFrom)} – ${formatPlainDateDisplay(activeTo)}`
+      : activeFrom
+        ? `Single-day event: ${formatPlainDateDisplay(activeFrom)}`
+        : 'Click a start date, then click an end date';
 
   return (
     <div className={cn('relative', className)}>
@@ -150,10 +193,11 @@ export function DateRangePicker({
           <span className="font-medium text-[var(--text-secondary)]">{selectionHint}</span>
 
           <div className="flex items-center gap-2">
-            {startDate ? (
+            {activeFrom ? (
               <button
                 type="button"
                 onClick={() => {
+                  draftRangeRef.current = {};
                   setDraftRange({});
                   onChange({ startDate: '', endDate: '' });
                 }}
@@ -166,7 +210,7 @@ export function DateRangePicker({
 
             <button
               type="button"
-              onClick={closePopover}
+              onClick={() => closePopover(true)}
               className="rounded-md bg-[var(--brand-navy)] px-3 py-1 font-semibold text-white hover:bg-[var(--brand-navy-soft)]"
             >
               Done

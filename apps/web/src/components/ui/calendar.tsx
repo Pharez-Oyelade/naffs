@@ -138,6 +138,22 @@ export function formatPlainDateDisplay(iso: string | undefined): string {
   }).format(new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day)));
 }
 
+export function applyRangeSelection(
+  current: IsoDateRange | undefined,
+  clickedIso: string,
+): IsoDateRange {
+  // If no start date yet, or a full range is already selected, begin a new range
+  if (!current?.from || (current.from && current.to)) {
+    return { from: clickedIso, to: undefined };
+  }
+
+  // Second click completes the range (swapping if clicked earlier than start)
+  if (compareIsoDates(clickedIso, current.from) < 0) {
+    return { from: clickedIso, to: current.from };
+  }
+  return { from: current.from, to: clickedIso };
+}
+
 function getDaysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
@@ -211,18 +227,7 @@ export function CalendarRange({
   const effectiveRangeEnd = previewTo;
 
   function handleDayClick(iso: string) {
-    // If no start date yet, or both start and end are already picked, start a new range
-    if (!selected?.from || (selected.from && selected.to)) {
-      onSelect({ from: iso, to: undefined });
-      return;
-    }
-
-    // Second click completes the range (swapping if clicked earlier than start)
-    if (compareIsoDates(iso, selected.from) < 0) {
-      onSelect({ from: iso, to: selected.from });
-    } else {
-      onSelect({ from: selected.from, to: iso });
-    }
+    onSelect(applyRangeSelection(selected, iso));
   }
 
   return (

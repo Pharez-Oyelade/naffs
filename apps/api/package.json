@@ -9,7 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src tests",
-    "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts tests/phase2.unit.test.ts",
+    "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts tests/phase2.unit.test.ts tests/phase3.unit.test.ts",
     "test:integration": "vitest run tests/phase1.integration.test.ts",
     "seed:states": "tsx src/scripts/seedStates.ts",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
@@ -26,6 +26,8 @@
     "helmet": "^8.3.0",
     "jose": "^6.3.0",
     "mongoose": "^9.13.2",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -33,6 +35,8 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^24.0.0",
+    "@types/pdfkit": "^0.17.7",
+    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^7.2.1",
     "mongodb-memory-server": "^11.4.0",
     "supertest": "^7.3.2",

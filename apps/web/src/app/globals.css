@@ -908,3 +908,73 @@ dialog::backdrop {
     }
   }
 }
+
+/* Phase 3: Deferred form validation after user interaction (:user-invalid + fallback) */
+.naffs-field-error {
+  display: none;
+}
+
+:is(.naffs-form-control:user-invalid, .naffs-form-control.user-invalid-fallback) {
+  border-color: #b91c1c;
+  background-color: #fef2f2;
+}
+
+:is(.naffs-form-control:user-invalid, .naffs-form-control.user-invalid-fallback) + .naffs-field-error {
+  display: block;
+}
+
+.event-popup-dialog::backdrop {
+  background: rgba(34, 3, 7, 0.64);
+  backdrop-filter: blur(4px);
+}
+
+/* Viewport-aware date range picker popover (CSS Anchor Positioning with @supports fallback) */
+[popover].naffs-date-popover {
+  max-inline-size: calc(100dvw - 1.5rem);
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+}
+
+@supports (position-area: block-end) {
+  [popover].naffs-date-popover {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.5rem;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not selector(:popover-open) {
+  [popover].naffs-date-popover:not(.\:popover-open) {
+    display: none;
+  }
+
+  [popover].naffs-date-popover.\:popover-open {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    z-index: 60;
+    inline-size: fit-content;
+    block-size: fit-content;
+  }
+}
+
+/* Clean print layout for NaFFS Event Identification Pass */
+@media print {
+  .site-header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .naffs-ticket-pass {
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

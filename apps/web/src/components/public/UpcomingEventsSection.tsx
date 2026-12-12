@@ -1,6 +1,8 @@
 import { ArrowRight, MapPin, Users } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { buildCloudinaryImageUrl } from '@naffs/shared';
+import type { PublicEventItem } from '@/lib/publicApi';
 
 export interface MajorEventFeature {
   id: string;
@@ -34,7 +36,7 @@ const DEFAULT_MAJOR_EVENTS: [MajorEventFeature, MajorEventFeature] = [
     audienceLabel: 'Individual & Campus Fellowships',
     locationLabel: 'National Camp Grounds',
     ctaLabel: 'See Congress Details',
-    ctaHref: '/about',
+    ctaHref: '/events',
     image: {
       src: '/images/hero/Day 3 Morning-105.webp',
       alt: 'Four smiling NaFFS students in Global Students Congress tees standing together outdoors on campus grounds',
@@ -53,8 +55,8 @@ const DEFAULT_MAJOR_EVENTS: [MajorEventFeature, MajorEventFeature] = [
     timingLabel: 'Upcoming Zonal & National Tracks',
     audienceLabel: 'Campus Executives & Members',
     locationLabel: 'Foursquare Camp, Ajebo',
-    ctaLabel: 'Explore Leadership',
-    ctaHref: '/leadership',
+    ctaLabel: 'Explore Summit & Events',
+    ctaHref: '/events',
     image: {
       src: '/images/hero/Media- 3.webp',
       alt: 'NaFFS student leader engaged in a candid moment during a congress hall session',
@@ -65,12 +67,54 @@ const DEFAULT_MAJOR_EVENTS: [MajorEventFeature, MajorEventFeature] = [
   },
 ];
 
+function mapLiveEventToFeature(
+  live: PublicEventItem,
+  fallback: MajorEventFeature,
+): MajorEventFeature {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const coverSrc = live.coverImage?.publicId
+    ? buildCloudinaryImageUrl(cloudName, live.coverImage.publicId, { width: 1200 })
+    : fallback.image.src;
+
+  return {
+    id: live.id,
+    chapter: fallback.chapter,
+    tag: live.registrationOpen ? `Registration Open · ${live.shortCode}` : live.shortCode,
+    title: live.title,
+    description: live.overview?.trim() || fallback.description,
+    timingLabel: live.validDateRange,
+    audienceLabel: 'Students, Alumni & Volunteers',
+    locationLabel: live.venue,
+    ctaLabel: live.registrationOpen ? 'Register Now' : 'View Event Details',
+    ctaHref: live.registrationOpen ? `/events/${live.slug}/register` : `/events/${live.slug}`,
+    image: live.coverImage?.publicId
+      ? {
+          src: coverSrc,
+          alt: live.coverImage.altText,
+          width: live.coverImage.width,
+          height: live.coverImage.height,
+          objectPosition: 'center',
+        }
+      : fallback.image,
+  };
+}
+
 export function UpcomingEventsSection({
   events = DEFAULT_MAJOR_EVENTS,
+  liveEvents = [],
 }: {
   events?: [MajorEventFeature, MajorEventFeature];
+  liveEvents?: PublicEventItem[];
 }) {
-  const [flagship, companion] = events;
+  const resolvedFlagship = liveEvents[0]
+    ? mapLiveEventToFeature(liveEvents[0], events[0])
+    : events[0];
+  const resolvedCompanion = liveEvents[1]
+    ? mapLiveEventToFeature(liveEvents[1], events[1])
+    : events[1];
+
+  const flagship = resolvedFlagship;
+  const companion = resolvedCompanion;
 
   return (
     <section
@@ -267,7 +311,7 @@ export function UpcomingEventsSection({
         <div className="mt-10 flex flex-col gap-3 border-t border-white/15 pt-7 text-sm text-stone-200/90 sm:flex-row sm:items-center sm:justify-between">
           <p className="max-w-2xl leading-relaxed">
             Whether you are traveling with a full campus delegation or registering on your own,
-            every participant receives an instant offline-verified QR pass for fast gate check-in.
+            every participant receives an instant event pass for fast gate check-in.
           </p>
           <p className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--brand-amber-light)]">
             All 36 States &amp; FCT Invited

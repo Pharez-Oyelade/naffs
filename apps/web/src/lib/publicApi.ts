@@ -5,8 +5,11 @@ import {
   DEFAULT_LEADERSHIP_BLOCKS,
   DEFAULT_SITE_SETTINGS,
   NIGERIAN_STATES,
+  type AttendeeRole,
   type CmsBlock,
   type CloudinaryAsset,
+  type EventStatus,
+  type EventType,
   type HeroConfig,
   type SiteSettingsInput,
 } from '@naffs/shared';
@@ -115,6 +118,48 @@ export interface PublicFellowshipsPayload {
     total: number;
     pages: number;
   };
+}
+
+export interface PublicTicketCategory {
+  id: string;
+  name: string;
+  description?: string | null;
+  priceKobo: number;
+  capacity: number | null;
+  sold: number;
+  remaining: number | null;
+  allowedRoles: AttendeeRole[];
+}
+
+export interface PublicEventBankDetails {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  instructions?: string;
+}
+
+export interface PublicEventItem {
+  id: string;
+  slug: string;
+  shortCode: string;
+  title: string;
+  theme?: string | null;
+  type: EventType;
+  startDate: string;
+  endDate: string;
+  validDateRange: string;
+  venue: string;
+  overview?: string | null;
+  accommodationInfo?: string | null;
+  travelInfo?: string | null;
+  coverImage?: CloudinaryAsset | null;
+  ticketCategories: PublicTicketCategory[];
+  status: EventStatus;
+  registrationOpen: boolean;
+  popupEnabled: boolean;
+  popupDelaySeconds: number;
+  allowManualTransfer: boolean;
+  bankDetails?: PublicEventBankDetails | null;
 }
 
 function getApiOrigin(): string {
@@ -275,4 +320,31 @@ export async function getPublicFellowships(params: {
       pagination: { page: params.page ?? 1, limit: params.limit ?? 24, total: 0, pages: 1 },
     }
   );
+}
+
+export async function getPublicEvents(): Promise<PublicEventItem[]> {
+  const data = await fetchPublicJson<{ items: PublicEventItem[] }>(
+    '/events',
+    ['public-events'],
+    30,
+  );
+  return data?.items ?? [];
+}
+
+export async function getPublicEventBySlug(slug: string): Promise<PublicEventItem | null> {
+  const data = await fetchPublicJson<{ event: PublicEventItem }>(
+    `/events/${encodeURIComponent(slug)}`,
+    ['public-events'],
+    30,
+  );
+  return data?.event ?? null;
+}
+
+export async function getPublicActivePopupEvent(): Promise<PublicEventItem | null> {
+  const data = await fetchPublicJson<{ event: PublicEventItem | null }>(
+    '/events/active-popup',
+    ['public-events'],
+    30,
+  );
+  return data?.event ?? null;
 }

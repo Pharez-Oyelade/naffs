@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
+import { EventRegistrationPopup } from '@/components/public/EventRegistrationPopup';
 import { FinalCtaSection } from '@/components/public/FinalCtaSection';
 import { FindFellowshipSection } from '@/components/public/FindFellowshipSection';
 import { GallerySection } from '@/components/public/GallerySection';
@@ -10,7 +11,9 @@ import { StoriesSection } from '@/components/public/StoriesSection';
 import { UpcomingEventsSection } from '@/components/public/UpcomingEventsSection';
 import { WhoWeAreSection } from '@/components/public/WhoWeAreSection';
 import {
+  getPublicActivePopupEvent,
   getPublicCmsPageData,
+  getPublicEvents,
   getPublicHeroData,
   getPublicInstitutionsIndex,
   getPublicOrgsCoverage,
@@ -25,12 +28,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [hero, homePage, orgsCoverage, institutions] = await Promise.all([
-    getPublicHeroData(),
-    getPublicCmsPageData('home'),
-    getPublicOrgsCoverage(),
-    getPublicInstitutionsIndex(),
-  ]);
+  const [hero, homePage, orgsCoverage, institutions, publicEvents, activePopupEvent] =
+    await Promise.all([
+      getPublicHeroData(),
+      getPublicCmsPageData('home'),
+      getPublicOrgsCoverage(),
+      getPublicInstitutionsIndex(),
+      getPublicEvents(),
+      getPublicActivePopupEvent(),
+    ]);
 
   // Render only non-placeholder custom CMS blocks; bespoke homepage sections replace the legacy provisional defaults
   const LEGACY_HOME_BLOCK_IDS = new Set([
@@ -54,7 +60,7 @@ export default async function HomePage() {
     <div>
       <HeroSection hero={hero} />
 
-      <UpcomingEventsSection />
+      <UpcomingEventsSection liveEvents={publicEvents} />
 
       <WhoWeAreSection />
 
@@ -75,6 +81,8 @@ export default async function HomePage() {
       ) : null}
 
       <FinalCtaSection />
+
+      <EventRegistrationPopup event={activePopupEvent} />
     </div>
   );
 }

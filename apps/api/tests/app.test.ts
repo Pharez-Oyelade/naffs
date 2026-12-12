@@ -42,7 +42,8 @@ describe('API Phase 0 Core & Security Baseline', () => {
       .post('/api/v1/webhooks/paystack')
       .set('Sec-Fetch-Site', 'cross-site')
       .send({});
-    expect(webhookReachable.status).toBe(404);
+    expect(webhookReachable.status).not.toBe(403);
+    expect(webhookReachable.status).toBe(401);
   });
 
   it('signs and verifies Ed25519 ticket QR tokens and rejects tampered payloads', () => {

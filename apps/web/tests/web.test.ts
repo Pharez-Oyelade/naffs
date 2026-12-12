@@ -7,6 +7,12 @@ import {
   filterIndexedInstitutions,
   findExactInstitutionMatch,
 } from '../src/components/public/InstitutionCombobox.js';
+import {
+  addDaysToIso,
+  compareIsoDates,
+  formatPlainDateDisplay,
+  plainDateToUtcIso,
+} from '../src/components/ui/calendar.js';
 import type { PublicInstitutionOption } from '../src/lib/publicApi.js';
 import { cn } from '../src/lib/utils.js';
 
@@ -97,5 +103,14 @@ describe('Web workspace checks', () => {
     );
     expect(findExactInstitutionMatch(indexed, 'oau', '')?.stateSlug).toBe('osun');
     expect(findExactInstitutionMatch(indexed, 'University', '')).toBeNull();
+  });
+
+  it('handles calendar date range arithmetic without timezone drift', () => {
+    expect(addDaysToIso('2026-10-28', 3)).toBe('2026-10-31');
+    expect(addDaysToIso('2026-10-30', 3)).toBe('2026-11-02');
+    expect(compareIsoDates('2026-10-28', '2026-10-31')).toBeLessThan(0);
+    expect(compareIsoDates('2026-10-31', '2026-10-31')).toBe(0);
+    expect(formatPlainDateDisplay('2026-10-28')).toBe('Oct 28, 2026');
+    expect(plainDateToUtcIso('2026-10-28', 8)).toBe('2026-10-28T08:00:00.000Z');
   });
 });

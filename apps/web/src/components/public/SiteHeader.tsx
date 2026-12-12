@@ -178,13 +178,16 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
 
   const rawLinks =
     settings.navLinks.length > 0 ? settings.navLinks : [{ label: 'Home', href: '/' }];
-  const hasFellowshipsLink = rawLinks.some((l) => l.href === '/fellowships');
-  const links = hasFellowshipsLink
+  const withEvents = rawLinks.some((l) => l.href === '/events')
     ? rawLinks
+    : [rawLinks[0], { label: 'Events', href: '/events' }, ...rawLinks.slice(1)];
+  const links = withEvents.some((l) => l.href === '/fellowships')
+    ? withEvents
     : [
-        rawLinks[0],
+        withEvents[0],
+        withEvents[1],
         { label: 'Fellowships', href: '/fellowships' },
-        ...rawLinks.slice(1),
+        ...withEvents.slice(2),
       ];
 
   return (

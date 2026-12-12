@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 const RevalidateBodySchema = z.object({
   tags: z
-    .array(z.string().regex(/^(cms-settings|cms-hero|cms-page-[a-z0-9-]+)$/))
+    .array(z.string().regex(/^(cms-settings|cms-hero|public-events|public-orgs|cms-page-[a-z0-9-]+)$/))
     .min(1)
     .max(10),
   paths: z

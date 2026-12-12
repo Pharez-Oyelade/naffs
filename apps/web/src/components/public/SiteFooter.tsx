@@ -3,6 +3,10 @@ import Link from 'next/link';
 import type { SiteSettingsInput } from '@naffs/shared';
 
 export function SiteFooter({ settings }: { settings: SiteSettingsInput }) {
+  const footerLinks = settings.footerLinks.some((l) => l.href === '/events')
+    ? settings.footerLinks
+    : [{ label: 'Events', href: '/events' }, ...settings.footerLinks];
+
   return (
     <footer className="mt-16 border-t border-[var(--border-subtle)] bg-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
@@ -30,7 +34,7 @@ export function SiteFooter({ settings }: { settings: SiteSettingsInput }) {
             Quick Links
           </p>
           <ul className="space-y-1.5 text-sm">
-            {settings.footerLinks.map((link) => (
+            {footerLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}

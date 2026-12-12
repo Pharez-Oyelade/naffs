@@ -11,6 +11,11 @@ import {
 import { createAuditRouter } from './modules/audit/audit.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAdminCmsRouter, createPublicCmsRouter } from './modules/cms/cms.routes.js';
+import {
+  createAdminEventsRouter,
+  createPaystackWebhookRouter,
+  createPublicEventsRouter,
+} from './modules/events/events.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAdminHeroRouter, createPublicHeroRouter } from './modules/hero/hero.routes.js';
 import { createAdminMediaUploadRouter } from './modules/media/media.upload.routes.js';
@@ -72,12 +77,15 @@ export function createApp(deps: AppDependencies = {}): {
   app.use('/api/v1/orgs', createPublicOrgsRouter());
   app.use('/api/v1/public', createPublicCmsRouter());
   app.use('/api/v1/public', createPublicHeroRouter());
+  app.use('/api/v1/public', createPublicEventsRouter({ env, signer, emailProvider }));
+  app.use('/api/v1/webhooks', createPaystackWebhookRouter({ env, signer, emailProvider }));
 
   // Protected Admin API routes
   app.use('/api/v1/admin/users', createUsersRouter({ env, emailProvider }));
   app.use('/api/v1/admin/orgs', createAdminOrgsRouter());
   app.use('/api/v1/admin/cms', createAdminCmsRouter());
   app.use('/api/v1/admin/hero', createAdminHeroRouter());
+  app.use('/api/v1/admin/events', createAdminEventsRouter({ env, signer, emailProvider }));
   app.use('/api/v1/admin/media', createAdminMediaUploadRouter({ env }));
   app.use('/api/v1/admin/audit-logs', createAuditRouter());
 

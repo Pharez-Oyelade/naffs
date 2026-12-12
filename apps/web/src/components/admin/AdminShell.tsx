@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
+  CalendarDays,
   ClipboardList,
   FileText,
   LayoutDashboard,
@@ -43,6 +44,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard },
   { href: '/admin/hero', label: 'Hero Manager', icon: Sparkles, permission: 'hero:write' },
+  { href: '/admin/events', label: 'Events & Tickets', icon: CalendarDays, permission: 'events:read' },
   { href: '/admin/cms', label: 'CMS & Settings', icon: FileText, permission: 'cms:read' },
   { href: '/admin/orgs', label: 'Orgs & Fellowships', icon: Building2, permission: 'orgs:read' },
   { href: '/admin/users', label: 'Users & RBAC', icon: Users, permission: 'users:manage' },

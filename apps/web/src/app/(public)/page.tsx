@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CmsBlockRenderer } from '@/components/public/CmsBlockRenderer';
+import { FinalCtaSection } from '@/components/public/FinalCtaSection';
 import { FindFellowshipSection } from '@/components/public/FindFellowshipSection';
 import { GallerySection } from '@/components/public/GallerySection';
 import { HeroSection } from '@/components/public/HeroSection';
@@ -31,8 +32,18 @@ export default async function HomePage() {
     getPublicInstitutionsIndex(),
   ]);
 
+  // Render only non-placeholder custom CMS blocks; bespoke homepage sections replace the legacy provisional defaults
+  const LEGACY_HOME_BLOCK_IDS = new Set([
+    'home-stats',
+    'home-finder-strip',
+    'home-events',
+    'home-media',
+    'home-journal',
+    'home-cta',
+  ]);
   const blocks = (homePage?.blocks ?? []).filter(
     (b) =>
+      !LEGACY_HOME_BLOCK_IDS.has(b.id) &&
       b.blockType !== 'hero_structured' &&
       b.blockType !== 'featured_events' &&
       b.blockType !== 'fellowship_finder_strip' &&
@@ -62,6 +73,8 @@ export default async function HomePage() {
           <CmsBlockRenderer blocks={blocks} hero={hero} />
         </div>
       ) : null}
+
+      <FinalCtaSection />
     </div>
   );
 }

@@ -880,6 +880,11 @@ dialog::backdrop {
   backdrop-filter: blur(6px);
 }
 
+.naffs-final-cta :where(a:any-link, button):focus-visible {
+  outline: 3px solid var(--brand-amber-light);
+  outline-offset: 3px;
+}
+
 /* Story Reader sticky photo-curtain scroll: decorative GPU-composited recede enhancement */
 @keyframes naffs-story-hero-recede {
   from {

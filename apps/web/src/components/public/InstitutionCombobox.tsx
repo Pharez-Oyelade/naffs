@@ -19,6 +19,7 @@ export interface IndexedInstitution {
   readonly item: PublicInstitutionOption;
   readonly nameLower: string;
   readonly slugLower: string;
+  readonly abbreviationLower: string;
   readonly stateNameLower: string;
   readonly acronym: string;
   readonly words: readonly string[];
@@ -64,6 +65,7 @@ export function buildInstitutionSearchIndex(
       item,
       nameLower,
       slugLower,
+      abbreviationLower: (item.abbreviation ?? '').trim().toLowerCase(),
       stateNameLower: item.stateName.toLowerCase(),
       acronym: computeAcronym(item.name),
       words,
@@ -77,7 +79,15 @@ function scoreEntry(
   includeStateName: boolean,
 ): number {
   if (!q) return 1;
-  if (entry.slugLower === q || entry.nameLower === q || entry.acronym === q) return 100;
+  if (
+    entry.slugLower === q ||
+    entry.nameLower === q ||
+    entry.acronym === q ||
+    (entry.abbreviationLower && entry.abbreviationLower === q)
+  ) {
+    return 100;
+  }
+  if (entry.abbreviationLower && entry.abbreviationLower.startsWith(q)) return 85;
   if (entry.nameLower.startsWith(q) || entry.slugLower.startsWith(q)) return 80;
   if (entry.acronym.startsWith(q) && q.length >= 2) return 75;
   if (entry.words.some((w) => w.startsWith(q))) return 60;
@@ -148,7 +158,8 @@ export function findExactInstitutionMatch(
     (entry) =>
       entry.nameLower === q ||
       entry.slugLower === q ||
-      (entry.acronym.length >= 3 && entry.acronym === q),
+      (entry.abbreviationLower.length >= 2 && entry.abbreviationLower === q) ||
+      (entry.acronym.length >= 2 && entry.acronym === q),
   );
 
   if (matches.length === 1) {
@@ -471,6 +482,11 @@ export function InstitutionCombobox({
                             aria-hidden="true"
                           />
                           <span className="truncate">{inst.name}</span>
+                          {inst.abbreviation ? (
+                            <span className="shrink-0 rounded bg-[#f4ece3] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--brand-navy)]">
+                              {inst.abbreviation}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 pl-5 text-[11px] text-[var(--text-secondary)]">
                           {typeLabel}
@@ -534,6 +550,11 @@ export function InstitutionCombobox({
                                 aria-hidden="true"
                               />
                               <span className="truncate">{inst.name}</span>
+                          {inst.abbreviation ? (
+                            <span className="shrink-0 rounded bg-[#f4ece3] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--brand-navy)]">
+                              {inst.abbreviation}
+                            </span>
+                          ) : null}
                             </div>
                             <p className="mt-0.5 pl-5 text-[11px] text-[var(--text-secondary)]">
                               {typeLabel} · {inst.stateName}

@@ -1,7 +1,10 @@
 import { Router, type IRouter } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  ConnectionRequestInputSchema,
   FellowshipInputSchema,
+  FellowshipSubmissionInputSchema,
   InstitutionInputSchema,
   UpdateFellowshipInputSchema,
   UpdateInstitutionInputSchema,
@@ -12,21 +15,42 @@ import { validateRequest } from '../../middleware/validate.js';
 import { buildAuditContext } from '../audit/audit.service.js';
 import { importOrgsFromCsv } from './orgs.csv.js';
 import {
+  approveFellowshipSubmission,
   assertScopedOrgAccess,
+  createConnectionRequest,
   createFellowship,
+  createFellowshipSubmission,
   createInstitution,
+  getPublicFellowshipById,
   getPublicOrgsCoverage,
+  listAdminConnectionRequests,
+  listAdminFellowshipSubmissions,
   listFellowships,
   listInstitutions,
   listPublicInstitutionsIndex,
   listStates,
+  rejectFellowshipSubmission,
   seedNigerianStates,
+  updateConnectionRequestStatus,
   updateFellowship,
   updateInstitution,
 } from './orgs.service.js';
 
 const CsvImportBodySchema = z.object({
   csv: z.string().min(10).max(500_000),
+});
+
+const UpdateConnectionRequestStatusSchema = z.object({
+  status: z.enum(['new', 'contacted', 'resolved']),
+});
+
+const ApproveSubmissionBodySchema = z.object({
+  verify: z.boolean().optional(),
+  reviewNote: z.string().trim().max(300).optional(),
+});
+
+const RejectSubmissionBodySchema = z.object({
+  reviewNote: z.string().trim().max(300).optional(),
 });
 
 export function createPublicOrgsRouter(): IRouter {
@@ -73,6 +97,48 @@ export function createPublicOrgsRouter(): IRouter {
     });
     res.status(200).json(result);
   });
+
+  router.get('/fellowships/:id', async (req, res) => {
+    const fellowship = await getPublicFellowshipById(String(req.params.id));
+    if (!fellowship) {
+      res.status(404).json({ code: 'FELLOWSHIP_NOT_FOUND', message: 'Fellowship not found' });
+      return;
+    }
+    res.status(200).json({ fellowship });
+  });
+
+  const publicFormLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Please wait a few minutes and try again.',
+    },
+  });
+
+  router.post(
+    '/connection-requests',
+    publicFormLimiter,
+    validateRequest({ body: ConnectionRequestInputSchema }),
+    async (req, res) => {
+      const body = req.validated?.body as ReturnType<typeof ConnectionRequestInputSchema.parse>;
+      const result = await createConnectionRequest(body);
+      res.status(201).json({ request: result });
+    },
+  );
+
+  router.post(
+    '/submissions',
+    publicFormLimiter,
+    validateRequest({ body: FellowshipSubmissionInputSchema }),
+    async (req, res) => {
+      const body = req.validated?.body as ReturnType<typeof FellowshipSubmissionInputSchema.parse>;
+      const result = await createFellowshipSubmission(body);
+      res.status(201).json({ submission: result });
+    },
+  );
 
   return router;
 }
@@ -192,6 +258,69 @@ export function createAdminOrgsRouter(): IRouter {
       const { csv } = req.validated?.body as ReturnType<typeof CsvImportBodySchema.parse>;
       const summary = await importOrgsFromCsv(csv, buildAuditContext(req));
       res.status(200).json(summary);
+    },
+  );
+
+  router.get('/connection-requests', requirePermission('orgs:read'), async (req, res) => {
+    const result = await listAdminConnectionRequests({
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    });
+    res.status(200).json(result);
+  });
+
+  router.patch(
+    '/connection-requests/:id',
+    requirePermission('orgs:write'),
+    validateRequest({ body: UpdateConnectionRequestStatusSchema }),
+    async (req, res) => {
+      const { status } = req.validated?.body as ReturnType<
+        typeof UpdateConnectionRequestStatusSchema.parse
+      >;
+      const updated = await updateConnectionRequestStatus(
+        String(req.params.id),
+        status,
+        buildAuditContext(req),
+      );
+      res.status(200).json({ request: updated });
+    },
+  );
+
+  router.get('/submissions', requirePermission('orgs:read'), async (req, res) => {
+    const result = await listAdminFellowshipSubmissions({
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    });
+    res.status(200).json(result);
+  });
+
+  router.post(
+    '/submissions/:id/approve',
+    requirePermission('orgs:write'),
+    validateRequest({ body: ApproveSubmissionBodySchema }),
+    async (req, res) => {
+      const body = req.validated?.body as ReturnType<typeof ApproveSubmissionBodySchema.parse>;
+      const result = await approveFellowshipSubmission(
+        String(req.params.id),
+        body,
+        buildAuditContext(req),
+      );
+      res.status(200).json(result);
+    },
+  );
+
+  router.post(
+    '/submissions/:id/reject',
+    requirePermission('orgs:write'),
+    validateRequest({ body: RejectSubmissionBodySchema }),
+    async (req, res) => {
+      const body = req.validated?.body as ReturnType<typeof RejectSubmissionBodySchema.parse>;
+      const result = await rejectFellowshipSubmission(
+        String(req.params.id),
+        body.reviewNote,
+        buildAuditContext(req),
+      );
+      res.status(200).json(result);
     },
   );
 

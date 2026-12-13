@@ -95,10 +95,25 @@ describe('Web workspace checks', () => {
     expect(byAcronym.primary[0]?.slug).toBe('oau');
   });
 
-  it('auto-matches exact institution names, slugs, and acronyms for state auto-fill', () => {
-    const indexed = buildInstitutionSearchIndex(SAMPLE_INSTITUTIONS);
+  it('auto-matches exact institution names, slugs, 2-letter acronyms (UI), and stored abbreviations', () => {
+    const withUi = [
+      ...SAMPLE_INSTITUTIONS,
+      {
+        id: '5',
+        name: 'University of Ibadan',
+        slug: 'university-of-ibadan',
+        abbreviation: 'UI',
+        stateSlug: 'oyo',
+        stateName: 'Oyo',
+        stateCode: 'OY',
+        type: 'university',
+        verified: true,
+      },
+    ];
+    const indexed = buildInstitutionSearchIndex(withUi);
 
     expect(findExactInstitutionMatch(indexed, 'UNILAG', '')?.stateSlug).toBe('lagos');
+    expect(findExactInstitutionMatch(indexed, 'UI', '')?.stateSlug).toBe('oyo');
     expect(findExactInstitutionMatch(indexed, 'Ahmadu Bello University', '')?.stateSlug).toBe(
       'kaduna',
     );

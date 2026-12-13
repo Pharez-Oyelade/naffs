@@ -32,25 +32,27 @@ export function DateRangePicker({
   const [fallbackOpen, setFallbackOpen] = useState(false);
 
   // Track in-progress selection when user clicks the first date of a new range
+  const [prevProps, setPrevProps] = useState({ startDate, endDate });
   const [draftRange, setDraftRange] = useState<IsoDateRange>({
     from: startDate || undefined,
     to: endDate || undefined,
   });
+
+  if (prevProps.startDate !== startDate || prevProps.endDate !== endDate) {
+    setPrevProps({ startDate, endDate });
+    setDraftRange({
+      from: startDate || undefined,
+      to: endDate || undefined,
+    });
+  }
+
   const draftRangeRef = useRef<IsoDateRange>(draftRange);
+  const onChangeRef = useRef(onChange);
 
   useEffect(() => {
     draftRangeRef.current = draftRange;
-  }, [draftRange]);
-
-  // Keep draftRange synced when parent values change externally (e.g. switching edited event)
-  useEffect(() => {
-    const synced = {
-      from: startDate || undefined,
-      to: endDate || undefined,
-    };
-    draftRangeRef.current = synced;
-    setDraftRange(synced);
-  }, [startDate, endDate]);
+    onChangeRef.current = onChange;
+  }, [draftRange, onChange]);
 
   function commitPartialDraftIfNeeded() {
     const current = draftRangeRef.current;
@@ -58,7 +60,7 @@ export function DateRangePicker({
       const finalized = { from: current.from, to: current.from };
       draftRangeRef.current = finalized;
       setDraftRange(finalized);
-      onChange({ startDate: current.from, endDate: current.from });
+      onChangeRef.current({ startDate: current.from, endDate: current.from });
     }
   }
 
@@ -67,7 +69,13 @@ export function DateRangePicker({
     if (!fallbackOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        commitPartialDraftIfNeeded();
+        const current = draftRangeRef.current;
+        if (current.from && !current.to) {
+          const finalized = { from: current.from, to: current.from };
+          draftRangeRef.current = finalized;
+          setDraftRange(finalized);
+          onChangeRef.current({ startDate: current.from, endDate: current.from });
+        }
         setFallbackOpen(false);
       }
     };

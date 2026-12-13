@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 import {
   NIGERIAN_STATES,
   hasPermission,
+  type ConnectionRequestInput,
   type FellowshipInput,
+  type FellowshipSubmissionInput,
   type InstitutionInput,
   type Permission,
   type RoleAssignment,
@@ -12,7 +14,13 @@ import {
 import { AppError } from '../../middleware/errorHandler.js';
 import { recordAudit } from '../audit/audit.service.js';
 import type { AuditActorCtx } from '../users/user.service.js';
-import { FellowshipModel, InstitutionModel, StateModel } from './orgs.model.js';
+import {
+  ConnectionRequestModel,
+  FellowshipModel,
+  FellowshipSubmissionModel,
+  InstitutionModel,
+  StateModel,
+} from './orgs.model.js';
 
 export function slugifyText(input: string): string {
   return input
@@ -20,6 +28,37 @@ export function slugifyText(input: string): string {
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Builds a case-insensitive word-initial regex for short alphabetic abbreviations
+ * (e.g. "UI" -> matches "University of Ibadan", "OAU" -> matches "Obafemi Awolowo University").
+ */
+export function buildInstitutionInitialismRegex(rawQuery: string): RegExp | null {
+  const letters = rawQuery.trim().replace(/[^a-zA-Z]/g, '');
+  if (letters.length < 2 || letters.length > 8) return null;
+  const sep = '[\\s,/-]+';
+  const connector = `(?:${sep}(?:of|the|and|for|in|at|on))*`;
+  const pattern = letters
+    .split('')
+    .map((ch) => `\\b${ch}[a-z0-9'-]*`)
+    .join(`${connector}${sep}`);
+  return new RegExp(pattern, 'i');
+}
+
+function buildInstitutionSearchOr(rawQuery: string): Array<Record<string, unknown>> {
+  const trimmed = rawQuery.trim();
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const clauses: Array<Record<string, unknown>> = [
+    { name: { $regex: escaped, $options: 'i' } },
+    { slug: { $regex: escaped, $options: 'i' } },
+    { abbreviation: { $regex: `^${escaped}`, $options: 'i' } },
+  ];
+  const initialism = buildInstitutionInitialismRegex(trimmed);
+  if (initialism) {
+    clauses.push({ name: initialism });
+  }
+  return clauses;
 }
 
 export function assertScopedOrgAccess(
@@ -191,11 +230,14 @@ export interface PublicInstitutionOption {
   id: string;
   name: string;
   slug: string;
+  abbreviation?: string | null;
   stateSlug: string;
   stateName: string;
   stateCode: string;
   type: string;
   verified: boolean;
+  activeFellowshipCount?: number;
+  primaryFellowshipId?: string | null;
 }
 
 export function buildPublicInstitutionsIndex(
@@ -203,6 +245,7 @@ export function buildPublicInstitutionsIndex(
     _id: unknown;
     name: string;
     slug: string;
+    abbreviation?: string | null;
     type: string;
     verified?: boolean;
     stateId?:
@@ -214,6 +257,7 @@ export function buildPublicInstitutionsIndex(
       | unknown
       | null;
   }>,
+  fellowshipCounts?: ReadonlyMap<string, { count: number; firstId: string }>,
 ): PublicInstitutionOption[] {
   const result: PublicInstitutionOption[] = [];
 
@@ -224,15 +268,25 @@ export function buildPublicInstitutionsIndex(
         : null;
     if (!stateObj?.slug) continue;
 
+    const id = String(row._id);
+    const stats = fellowshipCounts?.get(id);
+
     result.push({
-      id: String(row._id),
+      id,
       name: row.name,
       slug: row.slug,
+      ...(row.abbreviation ? { abbreviation: row.abbreviation } : {}),
       stateSlug: stateObj.slug,
       stateName: stateObj.name ?? stateObj.slug,
       stateCode: stateObj.code ?? '',
       type: row.type,
       verified: Boolean(row.verified),
+      ...(stats
+        ? {
+            activeFellowshipCount: stats.count,
+            primaryFellowshipId: stats.count === 1 ? stats.firstId : null,
+          }
+        : {}),
     });
   }
 
@@ -255,14 +309,38 @@ export async function listPublicInstitutionsIndex(stateSlug?: string): Promise<{
     filter.stateId = matchedState._id;
   }
 
-  const rows = await InstitutionModel.find(filter)
-    .select('name slug stateId type verified')
-    .populate('stateId', 'name slug code')
-    .sort({ name: 1 })
-    .lean();
+  const [rows, fellowshipAgg] = await Promise.all([
+    InstitutionModel.find(filter)
+      .select('name slug abbreviation stateId type verified')
+      .populate('stateId', 'name slug code')
+      .sort({ name: 1 })
+      .lean(),
+    FellowshipModel.aggregate<{
+      _id: mongoose.Types.ObjectId;
+      count: number;
+      firstId: mongoose.Types.ObjectId;
+    }>([
+      { $match: { status: 'active' } },
+      { $sort: { verified: -1, createdAt: 1 } },
+      {
+        $group: {
+          _id: '$institutionId',
+          count: { $sum: 1 },
+          firstId: { $first: '$_id' },
+        },
+      },
+    ]),
+  ]);
+
+  const countMap = new Map<string, { count: number; firstId: string }>();
+  for (const row of fellowshipAgg) {
+    if (row._id && row.firstId) {
+      countMap.set(String(row._id), { count: row.count, firstId: String(row.firstId) });
+    }
+  }
 
   return {
-    items: buildPublicInstitutionsIndex(rows),
+    items: buildPublicInstitutionsIndex(rows, countMap),
   };
 }
 
@@ -283,7 +361,7 @@ export async function listInstitutions(params: {
     filter.stateId = new mongoose.Types.ObjectId(params.stateId);
   }
   if (params.q?.trim()) {
-    filter.name = { $regex: params.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    filter.$or = buildInstitutionSearchOr(params.q);
   }
 
   const skip = (page - 1) * limit;
@@ -321,6 +399,7 @@ export async function createInstitution(
   const created = await InstitutionModel.create({
     name: input.name,
     slug: input.slug,
+    abbreviation: input.abbreviation ?? null,
     stateId: state._id,
     type: input.type,
     verified: input.verified,
@@ -370,6 +449,7 @@ export async function updateInstitution(
   const before = { name: inst.name, slug: inst.slug, type: inst.type, verified: inst.verified };
   if (patch.name !== undefined) inst.name = patch.name;
   if (patch.slug !== undefined) inst.slug = patch.slug;
+  if (patch.abbreviation !== undefined) inst.abbreviation = patch.abbreviation;
   if (patch.type !== undefined) inst.type = patch.type;
   if (patch.verified !== undefined) inst.verified = patch.verified;
   await inst.save();
@@ -445,10 +525,7 @@ export async function listFellowships(params: {
   if (params.q?.trim()) {
     const escaped = params.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const matchedInstitutions = await InstitutionModel.find({
-      $or: [
-        { name: { $regex: escaped, $options: 'i' } },
-        { slug: { $regex: escaped, $options: 'i' } },
-      ],
+      $or: buildInstitutionSearchOr(params.q),
     })
       .select('_id')
       .lean();
@@ -463,7 +540,7 @@ export async function listFellowships(params: {
   const skip = (page - 1) * limit;
   const query = FellowshipModel.find(filter)
     .populate('stateId', 'name slug code')
-    .populate('institutionId', 'name slug type verified')
+    .populate('institutionId', 'name slug abbreviation type verified')
     .sort({ verified: -1, createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -581,7 +658,10 @@ export async function updateFellowship(
   if (patch.campusName !== undefined) fellowship.campusName = patch.campusName;
   if (patch.about !== undefined) fellowship.about = patch.about;
   if (patch.meetingInfo !== undefined) {
-    fellowship.meetingInfo = { ...fellowship.meetingInfo, ...patch.meetingInfo };
+    fellowship.set('meetingInfo', {
+      ...(fellowship.meetingInfo ?? {}),
+      ...patch.meetingInfo,
+    });
   }
   if (patch.publicChannels !== undefined) {
     fellowship.publicChannels = { ...fellowship.publicChannels, ...patch.publicChannels };
@@ -613,4 +693,291 @@ export async function updateFellowship(
   });
 
   return fellowship.toObject();
+}
+
+export async function getPublicFellowshipById(id: string) {
+  if (!mongoose.isValidObjectId(id)) {
+    return null;
+  }
+
+  const doc = await FellowshipModel.findOne({ _id: id, status: 'active' })
+    .select('-adminContacts')
+    .populate('stateId', 'name slug code zone')
+    .populate('institutionId', 'name slug abbreviation type verified')
+    .lean();
+
+  if (!doc) {
+    return null;
+  }
+
+  return toPublicFellowshipDto(doc as unknown as Record<string, unknown>);
+}
+
+export async function createConnectionRequest(input: ConnectionRequestInput) {
+  if (!mongoose.isValidObjectId(input.fellowshipId)) {
+    throw new AppError(400, 'INVALID_ID', 'Invalid fellowshipId');
+  }
+
+  const fellowship = await FellowshipModel.findOne({
+    _id: input.fellowshipId,
+    status: 'active',
+  })
+    .select('_id stateId')
+    .lean();
+
+  if (!fellowship) {
+    throw new AppError(404, 'FELLOWSHIP_NOT_FOUND', 'Target fellowship was not found or is inactive');
+  }
+
+  const created = await ConnectionRequestModel.create({
+    fellowshipId: fellowship._id,
+    stateId: fellowship.stateId,
+    studentName: input.studentName,
+    contact: input.contact,
+    message: input.message?.trim() || null,
+    status: 'new',
+    expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+  });
+
+  return {
+    id: String(created._id),
+    status: created.status,
+    expiresAt: created.expiresAt.toISOString(),
+  };
+}
+
+export async function listAdminConnectionRequests(params: { status?: string; limit?: number }) {
+  const filter: Record<string, unknown> = {};
+  if (params.status && ['new', 'contacted', 'resolved'].includes(params.status)) {
+    filter.status = params.status;
+  }
+  const limit = Math.min(100, Math.max(1, params.limit ?? 50));
+
+  const items = await ConnectionRequestModel.find(filter)
+    .populate({
+      path: 'fellowshipId',
+      select: 'campusName slug institutionId',
+      populate: { path: 'institutionId', select: 'name slug' },
+    })
+    .populate('stateId', 'name slug code')
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+
+  return { items };
+}
+
+export async function updateConnectionRequestStatus(
+  id: string,
+  status: 'new' | 'contacted' | 'resolved',
+  audit: AuditActorCtx,
+) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw new AppError(400, 'INVALID_ID', 'Invalid connection request id');
+  }
+
+  const updated = await ConnectionRequestModel.findByIdAndUpdate(
+    id,
+    { $set: { status } },
+    { new: true },
+  ).lean();
+
+  if (!updated) {
+    throw new AppError(404, 'REQUEST_NOT_FOUND', 'Connection request not found');
+  }
+
+  await recordAudit({
+    actorId: audit.actorId,
+    actorEmail: audit.actorEmail,
+    action: 'connection_request.updated',
+    entity: 'connection_request',
+    entityId: id,
+    diff: { status },
+    requestId: audit.requestId,
+    ip: audit.ip,
+  });
+
+  return updated;
+}
+
+export async function createFellowshipSubmission(input: FellowshipSubmissionInput) {
+  let stateDoc = null;
+  if (mongoose.isValidObjectId(input.stateId)) {
+    stateDoc = await StateModel.findById(input.stateId).lean();
+  }
+  if (!stateDoc) {
+    stateDoc = await StateModel.findOne({ slug: input.stateId.trim().toLowerCase() }).lean();
+  }
+  if (!stateDoc) {
+    // Auto-seed states if directory states haven't been initialized yet
+    await seedNigerianStates();
+    stateDoc = await StateModel.findOne({ slug: input.stateId.trim().toLowerCase() }).lean();
+  }
+  if (!stateDoc) {
+    throw new AppError(404, 'STATE_NOT_FOUND', 'Selected state could not be found');
+  }
+
+  const created = await FellowshipSubmissionModel.create({
+    stateId: stateDoc._id,
+    institutionName: input.institutionName,
+    institutionType: input.institutionType,
+    campusName: input.campusName?.trim() || null,
+    meetingSummary: input.meetingSummary?.trim() || null,
+    contactName: input.contactName,
+    contactChannel: input.contactChannel,
+    status: 'pending',
+  });
+
+  return {
+    id: String(created._id),
+    status: created.status,
+  };
+}
+
+export async function listAdminFellowshipSubmissions(params: { status?: string; limit?: number }) {
+  const filter: Record<string, unknown> = {};
+  if (params.status && ['pending', 'approved', 'rejected'].includes(params.status)) {
+    filter.status = params.status;
+  }
+  const limit = Math.min(100, Math.max(1, params.limit ?? 50));
+
+  const items = await FellowshipSubmissionModel.find(filter)
+    .populate('stateId', 'name slug code')
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+
+  return { items };
+}
+
+export async function approveFellowshipSubmission(
+  id: string,
+  options: { verify?: boolean; reviewNote?: string },
+  audit: AuditActorCtx,
+) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw new AppError(400, 'INVALID_ID', 'Invalid submission id');
+  }
+
+  const submission = await FellowshipSubmissionModel.findById(id);
+  if (!submission) {
+    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Campus submission not found');
+  }
+  if (submission.status === 'approved' && submission.createdFellowshipId) {
+    throw new AppError(409, 'ALREADY_APPROVED', 'This campus submission has already been approved');
+  }
+
+  const instSlug = slugifyText(submission.institutionName) || 'campus-institution';
+  let institution = await InstitutionModel.findOne({
+    stateId: submission.stateId,
+    slug: instSlug,
+  });
+
+  if (!institution) {
+    institution = await InstitutionModel.create({
+      name: submission.institutionName,
+      slug: instSlug,
+      stateId: submission.stateId,
+      type: submission.institutionType,
+      verified: Boolean(options.verify),
+    });
+  }
+
+  const baseCampusSlug = slugifyText(submission.campusName || 'main-campus') || 'main-campus';
+  let campusSlug = baseCampusSlug;
+  let suffix = 2;
+  while (await FellowshipModel.exists({ institutionId: institution._id, slug: campusSlug })) {
+    campusSlug = `${baseCampusSlug}-${suffix++}`;
+  }
+
+  const isUrl = /^https?:\/\//i.test(submission.contactChannel);
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submission.contactChannel);
+
+  const fellowship = await FellowshipModel.create({
+    institutionId: institution._id,
+    stateId: submission.stateId,
+    slug: campusSlug,
+    campusName: submission.campusName ?? null,
+    about: submission.meetingSummary ? `Submitted details: ${submission.meetingSummary}` : null,
+    meetingInfo: {
+      notes: submission.meetingSummary ?? null,
+    },
+    publicChannels: {
+      whatsappUrl: isUrl ? submission.contactChannel : null,
+      email: isEmail ? submission.contactChannel.toLowerCase() : null,
+      phone: !isUrl && !isEmail ? submission.contactChannel : null,
+    },
+    adminContacts: [
+      {
+        name: submission.contactName,
+        role: 'Campus Submitter',
+        phone: !isUrl && !isEmail ? submission.contactChannel : null,
+        email: isEmail ? submission.contactChannel.toLowerCase() : null,
+      },
+    ],
+    verified: Boolean(options.verify),
+    status: 'active',
+  });
+
+  submission.status = 'approved';
+  submission.reviewNote = options.reviewNote?.trim() || null;
+  submission.reviewedBy = audit.actorEmail;
+  submission.reviewedAt = new Date();
+  submission.createdFellowshipId = fellowship._id;
+  await submission.save();
+
+  await recordAudit({
+    actorId: audit.actorId,
+    actorEmail: audit.actorEmail,
+    action: 'fellowship_submission.approved',
+    entity: 'fellowship_submission',
+    entityId: String(submission._id),
+    diff: {
+      institutionId: String(institution._id),
+      fellowshipId: String(fellowship._id),
+      verified: Boolean(options.verify),
+    },
+    requestId: audit.requestId,
+    ip: audit.ip,
+  });
+
+  return {
+    submission: submission.toObject(),
+    fellowship: fellowship.toObject(),
+    institution: institution.toObject(),
+  };
+}
+
+export async function rejectFellowshipSubmission(
+  id: string,
+  reviewNote: string | undefined,
+  audit: AuditActorCtx,
+) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw new AppError(400, 'INVALID_ID', 'Invalid submission id');
+  }
+
+  const submission = await FellowshipSubmissionModel.findById(id);
+  if (!submission) {
+    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Campus submission not found');
+  }
+
+  submission.status = 'rejected';
+  submission.reviewNote = reviewNote?.trim() || 'Could not be verified at this time';
+  submission.reviewedBy = audit.actorEmail;
+  submission.reviewedAt = new Date();
+  await submission.save();
+
+  await recordAudit({
+    actorId: audit.actorId,
+    actorEmail: audit.actorEmail,
+    action: 'fellowship_submission.rejected',
+    entity: 'fellowship_submission',
+    entityId: String(submission._id),
+    diff: { reviewNote: submission.reviewNote },
+    requestId: audit.requestId,
+    ip: audit.ip,
+  });
+
+  return { submission: submission.toObject() };
 }

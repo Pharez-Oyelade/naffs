@@ -18,9 +18,17 @@ export const StateInputSchema = z.object({
 export const InstitutionInputSchema = z.object({
   name: z.string().trim().min(2).max(160),
   slug: z.string().trim().regex(/^[a-z0-9-]+$/),
+  abbreviation: z.string().trim().min(2).max(24).toUpperCase().optional(),
   stateId: z.string().min(1),
   type: z.enum(InstitutionTypes),
   verified: z.boolean().default(false),
+});
+
+export const FellowshipScheduleItemSchema = z.object({
+  label: z.string().trim().max(80).optional(),
+  day: z.string().trim().min(2).max(60),
+  time: z.string().trim().min(2).max(60),
+  venue: z.string().trim().max(200).optional(),
 });
 
 export const FellowshipInputSchema = z.object({
@@ -35,8 +43,9 @@ export const FellowshipInputSchema = z.object({
       time: z.string().trim().max(80).optional(),
       venue: z.string().trim().max(200).optional(),
       notes: z.string().trim().max(300).optional(),
+      schedules: z.array(FellowshipScheduleItemSchema).max(12).default([]),
     })
-    .default({}),
+    .default({ schedules: [] }),
   publicChannels: z
     .object({
       whatsappUrl: z.string().url().optional(),
@@ -87,6 +96,7 @@ export const UpdateFellowshipInputSchema = FellowshipInputSchema.partial();
 export type StateInput = z.infer<typeof StateInputSchema>;
 export type InstitutionInput = z.infer<typeof InstitutionInputSchema>;
 export type UpdateInstitutionInput = z.infer<typeof UpdateInstitutionInputSchema>;
+export type FellowshipScheduleItem = z.infer<typeof FellowshipScheduleItemSchema>;
 export type FellowshipInput = z.infer<typeof FellowshipInputSchema>;
 export type UpdateFellowshipInput = z.infer<typeof UpdateFellowshipInputSchema>;
 export type ConnectionRequestInput = z.infer<typeof ConnectionRequestInputSchema>;

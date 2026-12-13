@@ -8,7 +8,11 @@ import type {
   PublicOrgsCoveragePayload,
   PublicStateCoverageItem,
 } from '@/lib/publicApi';
-import { InstitutionCombobox } from './InstitutionCombobox';
+import {
+  buildInstitutionSearchIndex,
+  filterIndexedInstitutions,
+  InstitutionCombobox,
+} from './InstitutionCombobox';
 import { buildFellowshipsHref, NigeriaFellowshipMap } from './NigeriaFellowshipMap';
 
 const ZONE_ORDER = [
@@ -34,7 +38,30 @@ export function FindFellowshipSection({
 
   const [selectedStateSlug, setSelectedStateSlug] = useState('');
   const [query, setQuery] = useState('');
+  const [selectedInstitution, setSelectedInstitution] = useState<PublicInstitutionOption | null>(
+    null,
+  );
   const [autoFilledStateName, setAutoFilledStateName] = useState<string | null>(null);
+
+  const indexedInstitutions = useMemo(
+    () => buildInstitutionSearchIndex(institutions),
+    [institutions],
+  );
+
+  const mapFilterMatch = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return { stateSlugs: [] as string[], label: null as string | null };
+    }
+    const filtered = filterIndexedInstitutions(indexedInstitutions, selectedStateSlug, trimmed, 50);
+    const matchedInsts = [...filtered.primary, ...filtered.otherStates];
+    const stateSlugs = Array.from(new Set(matchedInsts.map((i) => i.stateSlug)));
+    const singleInst = matchedInsts.length === 1 ? matchedInsts[0] : null;
+    const label = singleInst
+      ? `${singleInst.abbreviation ? `${singleInst.abbreviation} — ` : ''}${singleInst.name} · ${singleInst.stateName}`
+      : null;
+    return { stateSlugs, label };
+  }, [indexedInstitutions, selectedStateSlug, query]);
 
   const statesByZone = useMemo(() => {
     const grouped = new Map<string, PublicStateCoverageItem[]>();
@@ -68,11 +95,13 @@ export function FindFellowshipSection({
       );
       if (matchedOtherState) {
         setQuery('');
+        setSelectedInstitution(null);
       }
     }
   }
 
   function handleAutoFillState(inst: PublicInstitutionOption) {
+    setSelectedInstitution(inst);
     if (selectedStateSlug !== inst.stateSlug) {
       setSelectedStateSlug(inst.stateSlug);
       setAutoFilledStateName(inst.stateName);
@@ -81,18 +110,34 @@ export function FindFellowshipSection({
 
   function handleSelectInstitution(inst: PublicInstitutionOption) {
     setQuery(inst.name);
+    setSelectedInstitution(inst);
     handleAutoFillState(inst);
   }
 
   function handleQueryChange(nextVal: string) {
     setQuery(nextVal);
+    if (
+      selectedInstitution &&
+      nextVal.trim().toLowerCase() !== selectedInstitution.name.toLowerCase()
+    ) {
+      setSelectedInstitution(null);
+    }
     if (!nextVal.trim()) {
       setAutoFilledStateName(null);
+      setSelectedInstitution(null);
     }
   }
 
+  const directFellowshipHref = selectedInstitution?.primaryFellowshipId
+    ? `/fellowships/${selectedInstitution.primaryFellowshipId}`
+    : null;
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (directFellowshipHref) {
+      router.push(directFellowshipHref);
+      return;
+    }
     router.push(buildFellowshipsHref(selectedStateSlug, query));
   }
 
@@ -187,9 +232,11 @@ export function FindFellowshipSection({
                   className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--brand-navy)] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--brand-navy-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-amber)]"
                 >
                   <span>
-                    {selectedState
-                      ? `Explore ${selectedState.name} Fellowships`
-                      : 'Find Your Fellowship'}
+                    {directFellowshipHref && selectedInstitution
+                      ? `Open ${selectedInstitution.abbreviation || selectedInstitution.name} Fellowship`
+                      : selectedState
+                        ? `Explore ${selectedState.name} Fellowships`
+                        : 'Find Your Fellowship'}
                   </span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -229,6 +276,14 @@ export function FindFellowshipSection({
               onSelectState={handleStateChange}
               mode="teaser"
               searchQuery={query}
+              matchedStateSlugs={mapFilterMatch.stateSlugs}
+              focusedInstitutionLabel={mapFilterMatch.label}
+              directActionHref={directFellowshipHref}
+              directActionLabel={
+                directFellowshipHref && selectedInstitution
+                  ? `Open ${selectedInstitution.abbreviation || selectedInstitution.name}`
+                  : null
+              }
             />
           </div>
         </div>

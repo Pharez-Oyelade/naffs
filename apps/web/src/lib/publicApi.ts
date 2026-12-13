@@ -57,11 +57,14 @@ export interface PublicInstitutionOption {
   id: string;
   name: string;
   slug: string;
+  abbreviation?: string | null;
   stateSlug: string;
   stateName: string;
   stateCode: string;
   type: string;
   verified: boolean;
+  activeFellowshipCount?: number;
+  primaryFellowshipId?: string | null;
 }
 
 export interface PublicOrgsCoveragePayload {
@@ -72,6 +75,13 @@ export interface PublicOrgsCoveragePayload {
     activeFellowships: number;
     verifiedFellowships: number;
   };
+}
+
+export interface PublicFellowshipScheduleItem {
+  label?: string | null;
+  day: string;
+  time: string;
+  venue?: string | null;
 }
 
 export interface PublicFellowshipItem {
@@ -91,6 +101,7 @@ export interface PublicFellowshipItem {
     _id: string;
     name: string;
     slug: string;
+    abbreviation?: string | null;
     type: string;
     verified: boolean;
   } | null;
@@ -99,6 +110,7 @@ export interface PublicFellowshipItem {
     time?: string | null;
     venue?: string | null;
     notes?: string | null;
+    schedules?: PublicFellowshipScheduleItem[] | null;
   } | null;
   publicChannels?: {
     whatsappUrl?: string | null;
@@ -298,12 +310,14 @@ export async function getPublicInstitutionsIndex(): Promise<PublicInstitutionOpt
 export async function getPublicFellowships(params: {
   stateSlug?: string;
   q?: string;
+  verified?: boolean;
   page?: number;
   limit?: number;
 }): Promise<PublicFellowshipsPayload> {
   const qs = new URLSearchParams();
   if (params.stateSlug?.trim()) qs.set('stateSlug', params.stateSlug.trim().toLowerCase());
   if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.verified !== undefined) qs.set('verified', String(params.verified));
   if (params.page && params.page > 1) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
 
@@ -320,6 +334,15 @@ export async function getPublicFellowships(params: {
       pagination: { page: params.page ?? 1, limit: params.limit ?? 24, total: 0, pages: 1 },
     }
   );
+}
+
+export async function getPublicFellowshipById(id: string): Promise<PublicFellowshipItem | null> {
+  const data = await fetchApiJson<{ fellowship: PublicFellowshipItem }>(
+    `/orgs/fellowships/${encodeURIComponent(id)}`,
+    ['public-orgs'],
+    30,
+  );
+  return data?.fellowship ?? null;
 }
 
 export async function getPublicEvents(): Promise<PublicEventItem[]> {

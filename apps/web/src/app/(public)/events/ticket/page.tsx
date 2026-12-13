@@ -54,8 +54,7 @@ function TicketLookupContent() {
         setPendingNotice({
           status: res.pendingStatus,
           registrationCode: res.registrationCode ?? trimmedCode,
-          message:
-            res.message ?? 'Your registration is still pending payment verification.',
+          message: res.message ?? 'Your registration is still pending payment verification.',
         });
       }
     } catch (err) {
@@ -91,8 +90,7 @@ function TicketLookupContent() {
           setPendingNotice({
             status: res.pendingStatus,
             registrationCode: res.registrationCode ?? trimmedCode,
-            message:
-              res.message ?? 'Your registration is still pending payment verification.',
+            message: res.message ?? 'Your registration is still pending payment verification.',
           });
         }
         setError(null);
@@ -126,16 +124,16 @@ function TicketLookupContent() {
         className="no-print mx-auto max-w-2xl space-y-5 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-sm sm:p-8"
       >
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand-navy)] text-[var(--brand-amber-light)]">
+          <span className="hidden md:inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand-navy)] text-[var(--brand-amber-light)]">
             <Ticket className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
             <h1 className="font-serif text-2xl font-semibold text-[var(--brand-navy)]">
-              Retrieve Your Event Pass
+              Retrieve Your Ticket
             </h1>
             <p className="text-xs text-[var(--text-secondary)]">
-              Enter the email address you registered with to retrieve your event pass. Registration
-              code or Ticket ID is optional.
+              Enter the email address you registered with to retrieve your ticket. Registration code
+              or Ticket ID is optional.
             </p>
           </div>
         </div>

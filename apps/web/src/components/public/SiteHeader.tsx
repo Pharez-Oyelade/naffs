@@ -100,6 +100,14 @@ function getHeaderScrollModeSnapshot(): HeaderScrollMode {
   return currentScrollMode;
 }
 
+function isNavLinkActive(pathname: string | null, href: string): boolean {
+  if (!pathname) return false;
+  const cleanHref = href.split(/[?#]/)[0]?.replace(/\/+$/, '') || '/';
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  if (cleanHref === '/') return cleanPath === '/';
+  return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`);
+}
+
 export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   const pathname = usePathname();
   const menuId = useId();
@@ -235,13 +243,13 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
             {...({ popover: 'auto' } as Record<string, string>)}
           >
             {links.map((item) => {
-              const isCurrent =
-                item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+              const isCurrent = isNavLinkActive(pathname, item.href);
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     aria-current={isCurrent ? 'page' : undefined}
+                    data-active={isCurrent ? 'true' : undefined}
                     onClick={() => {
                       const menu = menuRef.current;
                       if (menu?.hasAttribute('popover') && typeof menu.hidePopover === 'function') {
@@ -252,7 +260,11 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
                         }
                       }
                     }}
-                    className="site-nav-link block rounded-full px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]"
+                    className={`site-nav-link block rounded-full px-4 py-2 text-sm transition-colors duration-150 ${
+                      isCurrent
+                        ? 'bg-[var(--brand-navy)] font-semibold text-white shadow-[0_4px_12px_-6px_rgb(var(--brand-shadow-rgb)/0.45)]'
+                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]'
+                    }`}
                   >
                     {item.label}
                   </Link>

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { connectDb, disconnectDb } from './config/db.js';
 import { loadEnv } from './config/env.js';
 
+
 async function start(): Promise<void> {
   const env = loadEnv();
   await connectDb(env.MONGO_URI);

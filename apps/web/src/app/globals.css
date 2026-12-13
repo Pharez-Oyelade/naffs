@@ -380,14 +380,16 @@ dialog::backdrop {
   display: none;
 }
 
-.site-nav-link[aria-current='page'] {
+.site-nav-link[aria-current='page'],
+.site-nav-link[data-active='true'] {
   background-color: var(--brand-navy);
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 4px 12px -6px rgb(var(--brand-shadow-rgb) / 0.45);
 }
 
-.site-nav-link[aria-current='page']:hover {
+.site-nav-link[aria-current='page']:hover,
+.site-nav-link[data-active='true']:hover {
   background-color: var(--brand-navy);
   color: #ffffff;
 }

@@ -1,10 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import {
-  buildCloudinaryImageUrl,
-  buildCloudinarySrcSet,
-  HERO_SLIDES_MIN,
-} from '@naffs/shared';
+import { buildCloudinaryImageUrl, buildCloudinarySrcSet, HERO_SLIDES_MIN } from '@naffs/shared';
 import type { PublicHeroPayload } from '@/lib/publicApi';
 import { HeroImageStrip, type HeroSlideItem } from './HeroImageStrip';
 
@@ -70,14 +66,11 @@ export function HeroSection({ hero }: { hero: PublicHeroPayload; showSpotlightSl
       : FIXED_HERO_SLIDES;
 
   return (
-    <section
-      aria-labelledby="hero-heading"
-      className="naffs-hero relative w-full overflow-x-clip pb-12 sm:pb-16"
-    >
+    <section aria-labelledby="hero-heading" className="naffs-hero relative w-full overflow-x-clip">
       {/* Hero backdrop spans the upper text area and upper portion of the photo strip so the full photos visibly overflow below the hero band */}
       <div
         aria-hidden="true"
-        className="naffs-hero-backdrop pointer-events-none absolute inset-x-0 top-0 bottom-24 border-b border-[var(--border-subtle)]/80 sm:bottom-32 lg:bottom-40"
+        className="naffs-hero-backdrop pointer-events-none absolute inset-x-0 top-0 bottom-24 sm:bottom-32 lg:bottom-40"
       />
 
       <div className="relative z-10 flex min-h-[calc(100svh+6rem)] flex-col justify-between sm:min-h-[min(calc(100svh+8.5rem),67rem)]">

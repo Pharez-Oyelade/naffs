@@ -140,9 +140,7 @@ export function EventRegistrationForm({
   }, [eligibleCategories, event.ticketCategories, attendeeRole]);
 
   const isSoldOut =
-    activeCategory !== null &&
-    activeCategory.remaining !== null &&
-    activeCategory.remaining <= 0;
+    activeCategory !== null && activeCategory.remaining !== null && activeCategory.remaining <= 0;
 
   const isFreeTier = (activeCategory?.priceKobo ?? 0) === 0;
   const effectivePaymentMethod: 'free' | 'paystack' | 'manual_transfer' = isFreeTier
@@ -180,13 +178,11 @@ export function EventRegistrationForm({
     };
 
     const syncControl = (target: EventTarget | null, announce = false, forceCheck = false) => {
-      if (
-        !(
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLSelectElement ||
-          target instanceof HTMLTextAreaElement
-        )
-      ) {
+      if (!(
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement ||
+        target instanceof HTMLTextAreaElement
+      )) {
         return;
       }
       if (!target.classList.contains('naffs-form-control')) return;
@@ -660,7 +656,10 @@ export function EventRegistrationForm({
                 placeholder="Surname, First Name"
                 className="naffs-form-control mt-1.5 min-h-12 w-full rounded-xl border border-[#cbb8a4] bg-[#fbf8f3] px-3.5 py-2.5 text-base text-[var(--text-primary)] focus-visible:bg-white"
               />
-              <p id="reg-fullname-err" className="naffs-field-error mt-1 text-xs font-medium text-red-700">
+              <p
+                id="reg-fullname-err"
+                className="naffs-field-error mt-1 text-xs font-medium text-red-700"
+              >
                 Error: Please enter your full name (at least 2 characters).
               </p>
             </div>
@@ -691,7 +690,10 @@ export function EventRegistrationForm({
                 placeholder="you@example.com"
                 className="naffs-form-control mt-1.5 min-h-12 w-full rounded-xl border border-[#cbb8a4] bg-[#fbf8f3] px-3.5 py-2.5 text-base text-[var(--text-primary)] focus-visible:bg-white"
               />
-              <p id="reg-email-err" className="naffs-field-error mt-1 text-xs font-medium text-red-700">
+              <p
+                id="reg-email-err"
+                className="naffs-field-error mt-1 text-xs font-medium text-red-700"
+              >
                 Error: Enter a valid email address in the format you@example.com.
               </p>
             </div>
@@ -724,7 +726,10 @@ export function EventRegistrationForm({
                 placeholder="0803 123 4567"
                 className="naffs-form-control mt-1.5 min-h-12 w-full rounded-xl border border-[#cbb8a4] bg-[#fbf8f3] px-3.5 py-2.5 text-base text-[var(--text-primary)] focus-visible:bg-white"
               />
-              <p id="reg-phone-err" className="naffs-field-error mt-1 text-xs font-medium text-red-700">
+              <p
+                id="reg-phone-err"
+                className="naffs-field-error mt-1 text-xs font-medium text-red-700"
+              >
                 Error: Enter a valid phone number (at least 7 digits).
               </p>
             </div>
@@ -759,7 +764,10 @@ export function EventRegistrationForm({
                   </option>
                 ))}
               </select>
-              <p id="reg-state-err" className="naffs-field-error mt-1 text-xs font-medium text-red-700">
+              <p
+                id="reg-state-err"
+                className="naffs-field-error mt-1 text-xs font-medium text-red-700"
+              >
                 Error: Please select a state or FCT.
               </p>
             </div>
@@ -801,7 +809,10 @@ export function EventRegistrationForm({
 
           {isFreeTier ? (
             <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" aria-hidden="true" />
+              <ShieldCheck
+                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800"
+                aria-hidden="true"
+              />
               <div>
                 <p className="font-bold">Free Registration — Instant Pass</p>
                 <p className="mt-0.5 text-xs">
@@ -830,7 +841,10 @@ export function EventRegistrationForm({
                   />
                   <div>
                     <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--brand-navy)]">
-                      <CreditCard className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+                      <CreditCard
+                        className="h-4 w-4 text-[var(--brand-amber)]"
+                        aria-hidden="true"
+                      />
                       <span>Paystack Online (Test Mode)</span>
                     </p>
                     <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -857,7 +871,10 @@ export function EventRegistrationForm({
                     />
                     <div>
                       <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--brand-navy)]">
-                        <Building2 className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+                        <Building2
+                          className="h-4 w-4 text-[var(--brand-amber)]"
+                          aria-hidden="true"
+                        />
                         <span>Manual Bank Transfer</span>
                       </p>
                       <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -1004,7 +1021,10 @@ export function EventRegistrationForm({
                         placeholder="NIP / Transaction Ref"
                         className="naffs-form-control mt-1 min-h-11 w-full rounded-lg border border-[#cbb8a4] bg-white px-3 font-mono text-sm"
                       />
-                      <p id="manual-ref-err" className="naffs-field-error mt-1 text-xs text-red-700">
+                      <p
+                        id="manual-ref-err"
+                        className="naffs-field-error mt-1 text-xs text-red-700"
+                      >
                         Error: Enter at least 4 characters of your transfer reference.
                       </p>
                     </div>
@@ -1028,7 +1048,7 @@ export function EventRegistrationForm({
             <span>
               I consent to the National Fellowship of Foursquare Students (NaFFS) collecting my
               registration details solely for event accreditation, camp coordination, and pass
-              verification in accordance with the Nigeria Data Protection Act (NDPA 2023).
+              verification.
             </span>
           </label>
 
@@ -1054,9 +1074,7 @@ export function EventRegistrationForm({
               </>
             ) : (
               <>
-                <span>
-                  Pay {formatNaira(activeCategory?.priceKobo ?? 0)} via Paystack
-                </span>
+                <span>Pay {formatNaira(activeCategory?.priceKobo ?? 0)} via Paystack</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </>
             )}

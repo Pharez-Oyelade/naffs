@@ -67,6 +67,17 @@ const DEFAULT_MAJOR_EVENTS: [MajorEventFeature, MajorEventFeature] = [
   },
 ];
 
+const MAX_HOME_EVENT_OVERVIEW_CHARS = 180;
+
+function truncateEventOverview(text: string, maxLength = MAX_HOME_EVENT_OVERVIEW_CHARS): string {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxLength) return normalized;
+  const slice = normalized.slice(0, maxLength);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cutoff = lastSpace > maxLength * 0.6 ? lastSpace : maxLength;
+  return `${slice.slice(0, cutoff).replace(/[.,;:!?-]+$/, '')}…`;
+}
+
 function mapLiveEventToFeature(
   live: PublicEventItem,
   fallback: MajorEventFeature,
@@ -75,13 +86,14 @@ function mapLiveEventToFeature(
   const coverSrc = live.coverImage?.publicId
     ? buildCloudinaryImageUrl(cloudName, live.coverImage.publicId, { width: 1200 })
     : fallback.image.src;
+  const rawOverview = live.overview?.trim();
 
   return {
     id: live.id,
     chapter: fallback.chapter,
     tag: live.registrationOpen ? `Registration Open · ${live.shortCode}` : live.shortCode,
     title: live.title,
-    description: live.overview?.trim() || fallback.description,
+    description: rawOverview ? truncateEventOverview(rawOverview) : fallback.description,
     timingLabel: live.validDateRange,
     audienceLabel: 'Students, Alumni & Volunteers',
     locationLabel: live.venue,
@@ -189,7 +201,7 @@ export function UpcomingEventsSection({
                 <h3 className="font-serif text-[clamp(1.85rem,3vw,2.55rem)] font-semibold leading-[1.08] tracking-[-0.02em] text-white">
                   {flagship.title}
                 </h3>
-                <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
+                <p className="mt-3 line-clamp-3 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
                   {flagship.description}
                 </p>
               </div>
@@ -264,7 +276,7 @@ export function UpcomingEventsSection({
                 <h3 className="font-serif text-[clamp(1.6rem,2.4vw,2.05rem)] font-semibold leading-[1.12] tracking-[-0.02em] text-[var(--brand-navy)]">
                   {companion.title}
                 </h3>
-                <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
+                <p className="line-clamp-3 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
                   {companion.description}
                 </p>
               </div>

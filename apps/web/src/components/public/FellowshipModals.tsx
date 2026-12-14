@@ -273,18 +273,22 @@ export function MissingCampusModal({
   open,
   states,
   defaultStateSlug,
+  defaultInstitutionName,
   onClose,
 }: {
   open: boolean;
   states: readonly PublicStateCoverageItem[];
   defaultStateSlug?: string;
+  defaultInstitutionName?: string;
   onClose: () => void;
 }) {
   const titleId = useId();
   const dialogRef = useLightDismissDialog(open, onClose);
 
-  const [stateKey, setStateKey] = useState(defaultStateSlug ?? '');
-  const [institutionName, setInstitutionName] = useState('');
+  const [stateKeyOverride, setStateKeyOverride] = useState<string | null>(null);
+  const [institutionNameOverride, setInstitutionNameOverride] = useState<string | null>(null);
+  const stateKey = stateKeyOverride ?? defaultStateSlug ?? '';
+  const institutionName = institutionNameOverride ?? defaultInstitutionName ?? '';
   const [institutionType, setInstitutionType] = useState<string>('university');
   const [campusName, setCampusName] = useState('');
   const [meetingSummary, setMeetingSummary] = useState('');
@@ -298,7 +302,8 @@ export function MissingCampusModal({
   function resetAndClose() {
     setError(null);
     setSubmitted(false);
-    setInstitutionName('');
+    setStateKeyOverride(null);
+    setInstitutionNameOverride(null);
     setCampusName('');
     setMeetingSummary('');
     setContactName('');
@@ -424,7 +429,7 @@ export function MissingCampusModal({
                   id="mc-state"
                   required
                   value={stateKey}
-                  onChange={(e) => setStateKey(e.target.value)}
+                  onChange={(e) => setStateKeyOverride(e.target.value)}
                   className="mt-1 min-h-11 w-full rounded-xl border border-[#cbb8a4] bg-[#fbf8f3] px-3 text-sm"
                 >
                   <option value="">Select state…</option>
@@ -465,7 +470,7 @@ export function MissingCampusModal({
                   minLength={2}
                   maxLength={160}
                   value={institutionName}
-                  onChange={(e) => setInstitutionName(e.target.value)}
+                  onChange={(e) => setInstitutionNameOverride(e.target.value)}
                   placeholder="e.g. Ladoke Akintola University of Technology"
                   className="mt-1 min-h-11 w-full rounded-xl border border-[#cbb8a4] bg-[#fbf8f3] px-3.5 text-sm"
                 />

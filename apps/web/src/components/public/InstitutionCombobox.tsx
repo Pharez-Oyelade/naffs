@@ -96,13 +96,17 @@ function scoreEntry(
   return 0;
 }
 
+function normalizeInstitutionQuery(rawQuery: string): string {
+  return rawQuery.trim().toLowerCase().replace(/^fsf[\s-]+/i, '').trim();
+}
+
 export function filterIndexedInstitutions(
   indexed: readonly IndexedInstitution[],
   selectedStateSlug: string,
   rawQuery: string,
   maxVisible = MAX_VISIBLE_OPTIONS,
 ): FilteredInstitutionsResult {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeInstitutionQuery(rawQuery);
   const hasState = Boolean(selectedStateSlug);
 
   const primaryScored: Array<{ item: PublicInstitutionOption; score: number }> = [];
@@ -151,7 +155,7 @@ export function findExactInstitutionMatch(
   rawQuery: string,
   selectedStateSlug: string,
 ): PublicInstitutionOption | null {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeInstitutionQuery(rawQuery);
   if (q.length < 2) return null;
 
   const matches = indexed.filter(
@@ -340,7 +344,7 @@ export function InstitutionCombobox({
 
   const activeOption = activeIndex >= 0 ? flatOptions[activeIndex] : undefined;
   const activeDescendantId = activeOption ? `${listboxId}-opt-${activeOption.id}` : undefined;
-  const normalizedValue = value.trim().toLowerCase();
+  const normalizedValue = normalizeInstitutionQuery(value);
 
   return (
     <div ref={containerRef} className="relative">
@@ -454,7 +458,12 @@ export function InstitutionCombobox({
               <>
                 {filtered.primary.map((inst, idx) => {
                   const isHighlighted = idx === activeIndex;
-                  const isSelected = inst.name.toLowerCase() === normalizedValue;
+                  const isSelected =
+                    inst.name.toLowerCase() === normalizedValue ||
+                    Boolean(
+                      inst.abbreviation &&
+                        inst.abbreviation.trim().toLowerCase() === normalizedValue,
+                    );
                   const typeLabel = TYPE_LABELS[inst.type] ?? 'Institution';
 
                   return (
@@ -522,7 +531,12 @@ export function InstitutionCombobox({
                     {filtered.otherStates.map((inst, offsetIdx) => {
                       const idx = filtered.primary.length + offsetIdx;
                       const isHighlighted = idx === activeIndex;
-                      const isSelected = inst.name.toLowerCase() === normalizedValue;
+                      const isSelected =
+                        inst.name.toLowerCase() === normalizedValue ||
+                        Boolean(
+                          inst.abbreviation &&
+                            inst.abbreviation.trim().toLowerCase() === normalizedValue,
+                        );
                       const typeLabel = TYPE_LABELS[inst.type] ?? 'Institution';
 
                       return (

@@ -570,16 +570,6 @@ export function EventRegistrationForm({
         onSubmit={handleSubmit}
         className="space-y-8 rounded-[1.5rem] border border-[var(--border-subtle)] bg-white p-6 shadow-[0_18px_48px_-26px_rgba(54,7,12,0.28)] sm:p-8"
       >
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3.5 text-sm font-medium text-red-900"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{errorMessage}</span>
-          </div>
-        ) : null}
-
         {/* Registration Fee Summary */}
         {activeCategory ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-4 py-3.5">
@@ -788,7 +778,8 @@ export function EventRegistrationForm({
                   setInstitutionId(undefined);
                 }}
                 onSelectInstitution={(inst) => {
-                  setFellowshipName(`FSF ${inst.name}`);
+                  const abbr = inst.abbreviation?.trim();
+                  setFellowshipName(`FSF ${abbr || inst.name}`);
                   setInstitutionId(inst.id);
                   if (inst.stateSlug) setStateSlug(inst.stateSlug);
                 }}
@@ -796,7 +787,7 @@ export function EventRegistrationForm({
                   if (!stateSlug && inst.stateSlug) setStateSlug(inst.stateSlug);
                   setInstitutionId(inst.id);
                 }}
-                placeholder="Select campus or type (e.g. FSF Lautech)"
+                placeholder="Select campus or type (e.g. FSF LAUTECH)"
               />
             </div>
           </div>
@@ -1070,6 +1061,16 @@ export function EventRegistrationForm({
               </>
             )}
           </button>
+
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3.5 text-sm font-medium text-red-900"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{errorMessage}</span>
+            </div>
+          ) : null}
         </div>
       </form>
 

@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 import {
   ATTENDEE_ROLE_PREFIX,
@@ -18,7 +18,13 @@ import { recordAudit } from '../audit/audit.service.js';
 import { InstitutionModel } from '../orgs/orgs.model.js';
 import { slugifyText } from '../orgs/orgs.service.js';
 import type { AuditActorCtx } from '../users/user.service.js';
-import { EventModel, PaymentModel, RegistrationModel, TicketModel } from './events.model.js';
+import {
+  ACTIVE_REGISTRATION_STATUSES,
+  EventModel,
+  PaymentModel,
+  RegistrationModel,
+  TicketModel,
+} from './events.model.js';
 import {
   formatEventDateRange,
   generateQrDataUrl,
@@ -26,6 +32,79 @@ import {
 } from './ticketPdf.service.js';
 
 const PENDING_HOLD_MINUTES = 30;
+const MAX_CODE_COLLISION_RETRIES = 5;
+
+interface MongoDuplicateKeyError {
+  code?: number;
+  keyPattern?: Record<string, unknown>;
+  keyValue?: Record<string, unknown>;
+}
+
+function getDuplicateKeyFields(err: unknown): string[] {
+  if (!err || typeof err !== 'object') return [];
+  const e = err as MongoDuplicateKeyError;
+  if (e.code !== 11000) return [];
+  if (e.keyPattern && typeof e.keyPattern === 'object') {
+    return Object.keys(e.keyPattern);
+  }
+  if (e.keyValue && typeof e.keyValue === 'object') {
+    return Object.keys(e.keyValue);
+  }
+  return [];
+}
+
+function isDuplicateKeyError(err: unknown, field?: string): boolean {
+  if (!err || typeof err !== 'object' || (err as MongoDuplicateKeyError).code !== 11000) {
+    return false;
+  }
+  if (!field) return true;
+  return getDuplicateKeyFields(err).includes(field);
+}
+
+function isRetryableCodeCollision(err: unknown): boolean {
+  return (
+    isDuplicateKeyError(err, 'registrationCode') ||
+    isDuplicateKeyError(err, 'ticketNumber') ||
+    isDuplicateKeyError(err, 'reference')
+  );
+}
+
+async function runInTransaction<T>(
+  fn: (session: mongoose.ClientSession) => Promise<T>,
+): Promise<T> {
+  const session = await mongoose.startSession();
+  try {
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await fn(session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}
+
+function buildAlreadyRegisteredError(status?: string): AppError {
+  if (status === 'awaiting_verification') {
+    return new AppError(
+      409,
+      'ALREADY_REGISTERED',
+      'A registration for this email is already awaiting bank transfer verification for this event.',
+    );
+  }
+  if (status === 'pending_payment') {
+    return new AppError(
+      409,
+      'ALREADY_REGISTERED',
+      'A registration for this email already has a pending payment for this event. Please complete your payment or wait for the hold to expire.',
+    );
+  }
+  return new AppError(
+    409,
+    'ALREADY_REGISTERED',
+    'This email address is already registered for this event. Use the ticket lookup page to retrieve your event pass.',
+  );
+}
 
 export function generateRoleTicketNumber(role: AttendeeRole): string {
   const prefix = ATTENDEE_ROLE_PREFIX[role];
@@ -185,8 +264,35 @@ function toPublicEventDto(doc: Record<string, unknown>) {
   };
 }
 
+interface TicketConfirmationEmailPayload {
+  email: string;
+  fullName: string;
+  fellowshipName: string;
+  stateName: string;
+  registrationCode: string;
+  ticketNumber: string;
+  eventTitle: string;
+  eventVenue: string;
+  eventStartDate: Date;
+  eventEndDate: Date;
+}
+
+function sendTicketConfirmationEmail(
+  emailProvider: IEmailProvider,
+  payload: TicketConfirmationEmailPayload,
+): void {
+  const validRange = formatEventDateRange(payload.eventStartDate, payload.eventEndDate);
+  void emailProvider
+    .send({
+      to: payload.email,
+      subject: `Your NaFFS Pass for ${payload.eventTitle} (${payload.ticketNumber})`,
+      text: `Hello ${payload.fullName},\n\nYour registration for ${payload.eventTitle} (${validRange}) is confirmed.\nTicket / Personnel ID: ${payload.ticketNumber}\nRegistration Code: ${payload.registrationCode}\nFellowship: ${payload.fellowshipName}\nState: ${payload.stateName}\nVenue: ${payload.eventVenue}\n\nKeep your ticket pass ready for fast check-in at the venue.`,
+    })
+    .catch(() => {});
+}
+
 /**
- * Lazily expires stale unpaid Paystack holds and returns their seats to the category pool.
+ * Lazily expires stale unpaid Paystack holds and returns their seats to the category pool atomically.
  */
 async function releaseExpiredHolds(eventId: mongoose.Types.ObjectId): Promise<void> {
   const now = new Date();
@@ -201,93 +307,200 @@ async function releaseExpiredHolds(eventId: mongoose.Types.ObjectId): Promise<vo
   if (expiredRegs.length === 0) return;
 
   for (const reg of expiredRegs) {
-    const marked = await RegistrationModel.findOneAndUpdate(
-      { _id: reg._id, status: 'pending_payment' },
-      { $set: { status: 'expired' } },
-      { new: false },
-    );
-    if (!marked) continue;
-
-    await EventModel.updateOne(
-      { _id: eventId, 'ticketCategories.id': reg.categoryId, 'ticketCategories.sold': { $gt: 0 } },
-      { $inc: { 'ticketCategories.$.sold': -1 } },
-    );
-    if (reg.paymentId) {
-      await PaymentModel.updateOne(
-        { _id: reg.paymentId, status: 'pending' },
-        { $set: { status: 'failed' } },
+    await runInTransaction(async (session) => {
+      const marked = await RegistrationModel.findOneAndUpdate(
+        { _id: reg._id, status: 'pending_payment' },
+        { $set: { status: 'expired', holdExpiresAt: null } },
+        { new: false, session },
       );
-    }
+      if (!marked) return;
+
+      await EventModel.updateOne(
+        { _id: eventId, 'ticketCategories.id': reg.categoryId, 'ticketCategories.sold': { $gt: 0 } },
+        { $inc: { 'ticketCategories.$.sold': -1 } },
+        { session },
+      );
+      if (reg.paymentId) {
+        await PaymentModel.updateOne(
+          { _id: reg.paymentId, status: 'pending' },
+          { $set: { status: 'failed' } },
+          { session },
+        );
+      }
+    });
   }
 }
 
-async function allocateUniqueTicketNumber(role: AttendeeRole): Promise<string> {
+async function cancelPendingRegistrationAtomically(params: {
+  registrationId: mongoose.Types.ObjectId;
+  paymentId: mongoose.Types.ObjectId;
+  eventId: mongoose.Types.ObjectId;
+  categoryId: string;
+}): Promise<void> {
+  await runInTransaction(async (session) => {
+    const marked = await RegistrationModel.findOneAndUpdate(
+      { _id: params.registrationId, status: 'pending_payment' },
+      { $set: { status: 'cancelled', holdExpiresAt: null } },
+      { new: false, session },
+    );
+    if (!marked) return;
+
+    await EventModel.updateOne(
+      {
+        _id: params.eventId,
+        'ticketCategories.id': params.categoryId,
+        'ticketCategories.sold': { $gt: 0 },
+      },
+      { $inc: { 'ticketCategories.$.sold': -1 } },
+      { session },
+    );
+
+    await PaymentModel.updateOne(
+      { _id: params.paymentId, status: 'pending' },
+      { $set: { status: 'failed' } },
+      { session },
+    );
+  });
+}
+
+async function allocateUniqueTicketNumber(
+  role: AttendeeRole,
+  session?: mongoose.ClientSession,
+): Promise<string> {
+  const prefix = ATTENDEE_ROLE_PREFIX[role];
+
   for (let attempt = 0; attempt < 15; attempt++) {
     const candidate = generateRoleTicketNumber(role);
-    const exists = await TicketModel.exists({ ticketNumber: candidate });
+    const exists = await TicketModel.exists({ ticketNumber: candidate }).session(session ?? null);
     if (!exists) return candidate;
   }
-  const prefix = ATTENDEE_ROLE_PREFIX[role];
-  return `${prefix}-${randomInt(10000, 99999)}`;
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const candidate = `${prefix}-${randomInt(100000, 1000000)}`;
+    const exists = await TicketModel.exists({ ticketNumber: candidate }).session(session ?? null);
+    if (!exists) return candidate;
+  }
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = `${prefix}-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const exists = await TicketModel.exists({ ticketNumber: candidate }).session(session ?? null);
+    if (!exists) return candidate;
+  }
+
+  throw new AppError(
+    503,
+    'TICKET_NUMBER_EXHAUSTED',
+    'Could not allocate a unique ticket number. Please try again.',
+  );
+}
+
+async function issueTicketInSession(
+  registrationId: mongoose.Types.ObjectId,
+  signer: Ed25519Signer,
+  session: mongoose.ClientSession,
+) {
+  const existingTicket = await TicketModel.findOne({ registrationId }).session(session).lean();
+  if (existingTicket) {
+    return {
+      ticket: existingTicket,
+      created: false as const,
+      emailPayload: null as TicketConfirmationEmailPayload | null,
+    };
+  }
+
+  const registration = await RegistrationModel.findById(registrationId).session(session);
+  if (!registration) {
+    throw new AppError(404, 'REGISTRATION_NOT_FOUND', 'Registration not found');
+  }
+  const event = await EventModel.findById(registration.eventId).session(session).lean();
+  if (!event) {
+    throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
+  }
+
+  const ticketNumber = await allocateUniqueTicketNumber(
+    registration.attendeeRole as AttendeeRole,
+    session,
+  );
+  const qrToken = signer.signPayload({
+    e: event.shortCode.replace(/\s+/g, ''),
+    t: ticketNumber,
+    c: registration.categoryId.slice(0, 12),
+  });
+
+  const [ticket] = await TicketModel.create(
+    [
+      {
+        registrationId: registration._id,
+        eventId: event._id,
+        categoryId: registration.categoryId,
+        categoryName: registration.categoryName,
+        attendeeRole: registration.attendeeRole,
+        fullName: registration.fullName,
+        email: registration.email,
+        fellowshipName: registration.fellowshipName,
+        stateName: registration.stateName,
+        ticketNumber,
+        qrToken,
+        status: 'active',
+        issuedAt: new Date(),
+      },
+    ],
+    { session },
+  );
+
+  registration.status = 'confirmed';
+  registration.holdExpiresAt = null;
+  registration.ticketId = ticket!._id;
+  await registration.save({ session });
+
+  return {
+    ticket: ticket!.toObject(),
+    created: true as const,
+    emailPayload: {
+      email: registration.email,
+      fullName: registration.fullName,
+      fellowshipName: registration.fellowshipName,
+      stateName: registration.stateName,
+      registrationCode: registration.registrationCode,
+      ticketNumber,
+      eventTitle: event.title,
+      eventVenue: event.venue,
+      eventStartDate: event.startDate,
+      eventEndDate: event.endDate,
+    } satisfies TicketConfirmationEmailPayload,
+  };
 }
 
 async function issueTicketForRegistration(
   registrationId: mongoose.Types.ObjectId,
   deps: { signer: Ed25519Signer; emailProvider: IEmailProvider },
 ) {
-  const existingTicket = await TicketModel.findOne({ registrationId }).lean();
-  if (existingTicket) {
-    return existingTicket;
+  for (let attempt = 0; attempt < MAX_CODE_COLLISION_RETRIES; attempt++) {
+    try {
+      const outcome = await runInTransaction((session) =>
+        issueTicketInSession(registrationId, deps.signer, session),
+      );
+      if (outcome.created && outcome.emailPayload) {
+        sendTicketConfirmationEmail(deps.emailProvider, outcome.emailPayload);
+      }
+      return outcome.ticket;
+    } catch (err) {
+      if (isDuplicateKeyError(err, 'registrationId')) {
+        const existing = await TicketModel.findOne({ registrationId }).lean();
+        if (existing) return existing;
+      }
+      if (isDuplicateKeyError(err, 'ticketNumber') && attempt < MAX_CODE_COLLISION_RETRIES - 1) {
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const registration = await RegistrationModel.findById(registrationId);
-  if (!registration) {
-    throw new AppError(404, 'REGISTRATION_NOT_FOUND', 'Registration not found');
-  }
-  const event = await EventModel.findById(registration.eventId).lean();
-  if (!event) {
-    throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-  }
-
-  const ticketNumber = await allocateUniqueTicketNumber(registration.attendeeRole as AttendeeRole);
-  const qrToken = deps.signer.signPayload({
-    e: event.shortCode.replace(/\s+/g, ''),
-    t: ticketNumber,
-    c: registration.categoryId.slice(0, 12),
-  });
-
-  const ticket = await TicketModel.create({
-    registrationId: registration._id,
-    eventId: event._id,
-    categoryId: registration.categoryId,
-    categoryName: registration.categoryName,
-    attendeeRole: registration.attendeeRole,
-    fullName: registration.fullName,
-    email: registration.email,
-    fellowshipName: registration.fellowshipName,
-    stateName: registration.stateName,
-    ticketNumber,
-    qrToken,
-    status: 'active',
-    issuedAt: new Date(),
-  });
-
-  registration.status = 'confirmed';
-  registration.holdExpiresAt = null;
-  registration.ticketId = ticket._id;
-  await registration.save();
-
-  // Best-effort confirmation email (never blocks ticket issuance)
-  const validRange = formatEventDateRange(event.startDate, event.endDate);
-  void deps.emailProvider
-    .send({
-      to: registration.email,
-      subject: `Your NaFFS Pass for ${event.title} (${ticketNumber})`,
-      text: `Hello ${registration.fullName},\n\nYour registration for ${event.title} (${validRange}) is confirmed.\nTicket / Personnel ID: ${ticketNumber}\nRegistration Code: ${registration.registrationCode}\nFellowship: ${registration.fellowshipName}\nState: ${registration.stateName}\nVenue: ${event.venue}\n\nKeep your ticket pass ready for fast check-in at the venue.`,
-    })
-    .catch(() => {});
-
-  return ticket.toObject();
+  throw new AppError(
+    503,
+    'TICKET_ISSUANCE_FAILED',
+    'Could not issue a unique ticket pass after multiple attempts. Please try again.',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -588,11 +801,87 @@ export async function getPublicActivePopupEvent() {
 // Individual Registration, Payments & Ticket Issuance
 // ---------------------------------------------------------------------------
 
+async function markPaymentSucceededAndIssueTicket(params: {
+  paymentId: mongoose.Types.ObjectId;
+  registrationId: mongoose.Types.ObjectId;
+  verifiedBy: string;
+  webhookEventId?: string;
+  deps: { signer: Ed25519Signer; emailProvider: IEmailProvider };
+}) {
+  for (let attempt = 0; attempt < MAX_CODE_COLLISION_RETRIES; attempt++) {
+    try {
+      const outcome = await runInTransaction(async (session) => {
+        const payment = await PaymentModel.findById(params.paymentId).session(session);
+        if (!payment) {
+          throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
+        }
+
+        const wasAlreadySucceeded = payment.status === 'succeeded';
+        if (!wasAlreadySucceeded) {
+          payment.status = 'succeeded';
+          payment.verifiedAt = new Date();
+          payment.verifiedBy = params.verifiedBy;
+        }
+        if (params.webhookEventId && !payment.webhookEventIds.includes(params.webhookEventId)) {
+          payment.webhookEventIds.push(params.webhookEventId);
+        }
+        await payment.save({ session });
+
+        const ticketOutcome = await issueTicketInSession(
+          params.registrationId,
+          params.deps.signer,
+          session,
+        );
+
+        return {
+          payment: payment.toObject(),
+          wasAlreadySucceeded,
+          ...ticketOutcome,
+        };
+      });
+
+      if (outcome.created && outcome.emailPayload) {
+        sendTicketConfirmationEmail(params.deps.emailProvider, outcome.emailPayload);
+      }
+
+      return outcome;
+    } catch (err) {
+      if (isDuplicateKeyError(err, 'registrationId')) {
+        const [existingPayment, existingTicket] = await Promise.all([
+          PaymentModel.findById(params.paymentId).lean(),
+          TicketModel.findOne({ registrationId: params.registrationId }).lean(),
+        ]);
+        if (existingPayment && existingTicket) {
+          return {
+            payment: existingPayment,
+            wasAlreadySucceeded: true,
+            ticket: existingTicket,
+            created: false as const,
+            emailPayload: null,
+          };
+        }
+      }
+      if (isDuplicateKeyError(err, 'ticketNumber') && attempt < MAX_CODE_COLLISION_RETRIES - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw new AppError(
+    503,
+    'TICKET_ISSUANCE_FAILED',
+    'Could not finalize payment and issue a unique ticket pass. Please try again.',
+  );
+}
+
 export async function createIndividualRegistration(
   slug: string,
   input: CreateIndividualRegistrationInput,
   deps: { env: AppEnv; signer: Ed25519Signer; emailProvider: IEmailProvider },
 ) {
+  const normalizedEmail = input.email.trim().toLowerCase();
+
   const event = await EventModel.findOne({ slug: slug.trim().toLowerCase() }).lean();
   if (!event) {
     throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
@@ -636,6 +925,15 @@ export async function createIndividualRegistration(
     );
   }
 
+  const secretKey = deps.env.PAYSTACK_SECRET_KEY;
+  if (input.paymentMethod === 'paystack' && !secretKey && deps.env.NODE_ENV === 'production') {
+    throw new AppError(
+      503,
+      'PAYSTACK_UNCONFIGURED',
+      'Online card payment is not yet configured. Please use Manual Bank Transfer or contact secretariat.',
+    );
+  }
+
   const stateEntry = NIGERIAN_STATES.find((s) => s.slug === input.stateSlug);
   if (!stateEntry) {
     throw new AppError(400, 'INVALID_STATE', 'Selected state is not a valid Nigerian state');
@@ -647,151 +945,274 @@ export async function createIndividualRegistration(
     if (inst) institutionObjectId = inst._id as mongoose.Types.ObjectId;
   }
 
-  // Atomic conditional seat reservation (enforces capacity only when configured)
+  const paystackMode: 'live' | 'test' | 'simulated' = secretKey
+    ? secretKey.startsWith('sk_live_')
+      ? 'live'
+      : 'test'
+    : 'simulated';
+
   const categoryMatch: Record<string, unknown> = { id: category.id };
   if (category.capacity != null) {
     categoryMatch.sold = { $lt: category.capacity };
   }
 
-  const reserved = await EventModel.findOneAndUpdate(
-    {
-      _id: event._id,
-      status: 'published',
-      registrationOpen: true,
-      ticketCategories: {
-        $elemMatch: categoryMatch,
-      },
-    },
-    { $inc: { 'ticketCategories.$.sold': 1 } },
-    { new: true },
-  );
+  let txResult!:
+    | {
+        kind: 'free';
+        registrationCode: string;
+        paymentReference: string;
+        ticket: Awaited<ReturnType<typeof issueTicketInSession>>['ticket'];
+        emailPayload: TicketConfirmationEmailPayload | null;
+      }
+    | {
+        kind: 'manual_transfer';
+        registrationCode: string;
+        paymentReference: string;
+      }
+    | {
+        kind: 'paystack';
+        registrationId: mongoose.Types.ObjectId;
+        paymentId: mongoose.Types.ObjectId;
+        registrationCode: string;
+        paymentReference: string;
+      };
 
-  if (!reserved) {
-    throw new AppError(
-      409,
-      'CATEGORY_SOLD_OUT',
-      category.capacity != null
-        ? `Sorry, "${category.name}" has reached capacity or registration was just paused.`
-        : 'Registration for this event was just paused.',
-    );
+  for (let attempt = 0; attempt < MAX_CODE_COLLISION_RETRIES; attempt++) {
+    try {
+      txResult = await runInTransaction(async (session) => {
+        const existingActive = await RegistrationModel.findOne({
+          eventId: event._id,
+          email: normalizedEmail,
+          status: { $in: [...ACTIVE_REGISTRATION_STATUSES] },
+        })
+          .select('status')
+          .session(session)
+          .lean();
+
+        if (existingActive) {
+          throw buildAlreadyRegisteredError(existingActive.status);
+        }
+
+        // Atomic conditional seat reservation (enforces capacity only when configured)
+        const reserved = await EventModel.findOneAndUpdate(
+          {
+            _id: event._id,
+            status: 'published',
+            registrationOpen: true,
+            ticketCategories: {
+              $elemMatch: categoryMatch,
+            },
+          },
+          { $inc: { 'ticketCategories.$.sold': 1 } },
+          { new: true, session },
+        );
+
+        if (!reserved) {
+          throw new AppError(
+            409,
+            'CATEGORY_SOLD_OUT',
+            category.capacity != null
+              ? `Sorry, "${category.name}" has reached capacity or registration was just paused.`
+              : 'Registration for this event was just paused.',
+          );
+        }
+
+        const registrationCode = generateRegistrationCode(event.shortCode);
+        const paymentReference = `NAFFS-${Date.now().toString(36).toUpperCase()}-${randomInt(1000, 9999)}`;
+
+        const initialStatus =
+          input.paymentMethod === 'free'
+            ? 'confirmed'
+            : input.paymentMethod === 'manual_transfer'
+              ? 'awaiting_verification'
+              : 'pending_payment';
+
+        const holdExpiresAt =
+          input.paymentMethod === 'paystack'
+            ? new Date(Date.now() + PENDING_HOLD_MINUTES * 60 * 1000)
+            : null;
+
+        const [registration] = await RegistrationModel.create(
+          [
+            {
+              eventId: event._id,
+              registrationCode,
+              type: 'individual',
+              delegateCount: 1,
+              attendeeRole: input.attendeeRole,
+              categoryId: category.id,
+              categoryName: category.name,
+              fullName: input.fullName,
+              email: normalizedEmail,
+              phone: input.phone,
+              stateSlug: stateEntry.slug,
+              stateName: stateEntry.name,
+              fellowshipName: input.fellowshipName,
+              institutionId: institutionObjectId,
+              amountKobo: category.priceKobo,
+              paymentMethod: input.paymentMethod,
+              status: initialStatus,
+              holdExpiresAt,
+              consentAcceptedAt: new Date(),
+            },
+          ],
+          { session },
+        );
+
+        // Path 1: Free Ticket -> Immediate Ticket Issuance inside the same transaction
+        if (input.paymentMethod === 'free') {
+          const [payment] = await PaymentModel.create(
+            [
+              {
+                registrationId: registration!._id,
+                eventId: event._id,
+                provider: 'free',
+                mode: 'live',
+                reference: paymentReference,
+                amountKobo: 0,
+                status: 'succeeded',
+                verifiedAt: new Date(),
+              },
+            ],
+            { session },
+          );
+          registration!.paymentId = payment!._id;
+          await registration!.save({ session });
+
+          const issued = await issueTicketInSession(registration!._id, deps.signer, session);
+
+          return {
+            kind: 'free' as const,
+            registrationCode: registration!.registrationCode,
+            paymentReference,
+            ticket: issued.ticket,
+            emailPayload: issued.emailPayload,
+          };
+        }
+
+        // Path 2: Manual Bank Transfer -> Pending Admin Verification
+        if (input.paymentMethod === 'manual_transfer') {
+          const [payment] = await PaymentModel.create(
+            [
+              {
+                registrationId: registration!._id,
+                eventId: event._id,
+                provider: 'manual_transfer',
+                mode: 'live',
+                reference: paymentReference,
+                amountKobo: category.priceKobo,
+                status: 'awaiting_verification',
+                manualProof: {
+                  bankName: input.manualPayment!.bankName,
+                  senderName: input.manualPayment!.senderName,
+                  transferReference: input.manualPayment!.transferReference,
+                  submittedAt: new Date(),
+                },
+              },
+            ],
+            { session },
+          );
+          registration!.paymentId = payment!._id;
+          await registration!.save({ session });
+
+          return {
+            kind: 'manual_transfer' as const,
+            registrationCode: registration!.registrationCode,
+            paymentReference,
+          };
+        }
+
+        // Path 3: Paystack -> Persist pending hold atomically, initialize Paystack outside TX
+        const [payment] = await PaymentModel.create(
+          [
+            {
+              registrationId: registration!._id,
+              eventId: event._id,
+              provider: 'paystack',
+              mode: paystackMode,
+              reference: paymentReference,
+              amountKobo: category.priceKobo,
+              status: 'pending',
+              authorizationUrl: null,
+            },
+          ],
+          { session },
+        );
+        registration!.paymentId = payment!._id;
+        await registration!.save({ session });
+
+        return {
+          kind: 'paystack' as const,
+          registrationId: registration!._id as mongoose.Types.ObjectId,
+          paymentId: payment!._id as mongoose.Types.ObjectId,
+          registrationCode: registration!.registrationCode,
+          paymentReference,
+        };
+      });
+      break;
+    } catch (err) {
+      if (isDuplicateKeyError(err, 'email')) {
+        const existing = await RegistrationModel.findOne({
+          eventId: event._id,
+          email: normalizedEmail,
+          status: { $in: [...ACTIVE_REGISTRATION_STATUSES] },
+        })
+          .select('status')
+          .lean();
+        throw buildAlreadyRegisteredError(existing?.status);
+      }
+      if (isRetryableCodeCollision(err) && attempt < MAX_CODE_COLLISION_RETRIES - 1) {
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const registrationCode = generateRegistrationCode(event.shortCode);
-  const paymentReference = `NAFFS-${Date.now().toString(36).toUpperCase()}-${randomInt(1000, 9999)}`;
-
-  try {
-    const initialStatus =
-      input.paymentMethod === 'free'
-        ? 'confirmed'
-        : input.paymentMethod === 'manual_transfer'
-          ? 'awaiting_verification'
-          : 'pending_payment';
-
-    const holdExpiresAt =
-      input.paymentMethod === 'paystack'
-        ? new Date(Date.now() + PENDING_HOLD_MINUTES * 60 * 1000)
-        : null;
-
-    const registration = await RegistrationModel.create({
-      eventId: event._id,
-      registrationCode,
-      type: 'individual',
-      delegateCount: 1,
-      attendeeRole: input.attendeeRole,
-      categoryId: category.id,
-      categoryName: category.name,
-      fullName: input.fullName,
-      email: input.email,
-      phone: input.phone,
-      stateSlug: stateEntry.slug,
-      stateName: stateEntry.name,
-      fellowshipName: input.fellowshipName,
-      institutionId: institutionObjectId,
-      amountKobo: category.priceKobo,
-      paymentMethod: input.paymentMethod,
-      status: initialStatus,
-      holdExpiresAt,
-      consentAcceptedAt: new Date(),
-    });
-
-    // Path 1: Free Ticket -> Immediate Ticket Issuance
-    if (input.paymentMethod === 'free') {
-      const payment = await PaymentModel.create({
-        registrationId: registration._id,
-        eventId: event._id,
-        provider: 'free',
-        mode: 'live',
-        reference: paymentReference,
-        amountKobo: 0,
-        status: 'succeeded',
-        verifiedAt: new Date(),
-      });
-      registration.paymentId = payment._id;
-      await registration.save();
-
-      const ticket = await issueTicketForRegistration(registration._id, deps);
-      const qrDataUrl = await generateQrDataUrl(ticket.qrToken);
-
-      return {
-        status: 'confirmed' as const,
-        registrationCode: registration.registrationCode,
-        paymentReference,
-        ticket: {
-          ticketNumber: ticket.ticketNumber,
-          qrToken: ticket.qrToken,
-          qrDataUrl,
-          fullName: ticket.fullName,
-          attendeeRole: ticket.attendeeRole,
-          categoryName: ticket.categoryName,
-          fellowshipName: ticket.fellowshipName,
-          stateName: ticket.stateName,
-          email: ticket.email,
-          issuedAt: ticket.issuedAt,
-        },
-      };
+  if (txResult.kind === 'free') {
+    if (txResult.emailPayload) {
+      sendTicketConfirmationEmail(deps.emailProvider, txResult.emailPayload);
     }
+    const qrDataUrl = await generateQrDataUrl(txResult.ticket.qrToken);
 
-    // Path 2: Manual Bank Transfer -> Pending Admin Verification
-    if (input.paymentMethod === 'manual_transfer') {
-      const payment = await PaymentModel.create({
-        registrationId: registration._id,
-        eventId: event._id,
-        provider: 'manual_transfer',
-        mode: 'live',
-        reference: paymentReference,
-        amountKobo: category.priceKobo,
-        status: 'awaiting_verification',
-        manualProof: {
-          bankName: input.manualPayment!.bankName,
-          senderName: input.manualPayment!.senderName,
-          transferReference: input.manualPayment!.transferReference,
-          submittedAt: new Date(),
-        },
-      });
-      registration.paymentId = payment._id;
-      await registration.save();
+    return {
+      status: 'confirmed' as const,
+      registrationCode: txResult.registrationCode,
+      paymentReference: txResult.paymentReference,
+      ticket: {
+        ticketNumber: txResult.ticket.ticketNumber,
+        qrToken: txResult.ticket.qrToken,
+        qrDataUrl,
+        fullName: txResult.ticket.fullName,
+        attendeeRole: txResult.ticket.attendeeRole,
+        categoryName: txResult.ticket.categoryName,
+        fellowshipName: txResult.ticket.fellowshipName,
+        stateName: txResult.ticket.stateName,
+        email: txResult.ticket.email,
+        issuedAt: txResult.ticket.issuedAt,
+      },
+    };
+  }
 
-      return {
-        status: 'awaiting_verification' as const,
-        registrationCode: registration.registrationCode,
-        paymentReference,
-        message:
-          'Your registration is recorded and your bank transfer details have been submitted for admin verification. Once approved, you can retrieve your event pass using your email address.',
-      };
-    }
+  if (txResult.kind === 'manual_transfer') {
+    return {
+      status: 'awaiting_verification' as const,
+      registrationCode: txResult.registrationCode,
+      paymentReference: txResult.paymentReference,
+      message:
+        'Your registration is recorded and your bank transfer details have been submitted for admin verification. Once approved, you can retrieve your event pass using your email address.',
+    };
+  }
 
-    // Path 3: Paystack (Real Test/Live API when configured, or Dev Simulated Test Checkout)
-    let authorizationUrl: string | null = null;
-    let paystackMode: 'live' | 'test' | 'simulated' = 'simulated';
-
-    const secretKey = deps.env.PAYSTACK_SECRET_KEY;
-    if (secretKey) {
-      paystackMode = secretKey.startsWith('sk_live_') ? 'live' : 'test';
+  // Paystack external initialization happens outside the DB transaction;
+  // on failure, atomically cancel the pending registration and release the seat.
+  let authorizationUrl: string | null = null;
+  if (secretKey) {
+    try {
       const primaryOrigin =
         deps.env.CORS_ORIGINS.split(',')
           .map((o) => o.trim())
           .find(Boolean) ?? 'http://localhost:3000';
-      const callbackUrl = `${primaryOrigin.replace(/\/$/, '')}/events/${event.slug}/register?verifyRef=${encodeURIComponent(paymentReference)}`;
+      const callbackUrl = `${primaryOrigin.replace(/\/$/, '')}/events/${event.slug}/register?verifyRef=${encodeURIComponent(txResult.paymentReference)}`;
 
       const initRes = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
@@ -800,13 +1221,13 @@ export async function createIndividualRegistration(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: input.email,
+          email: normalizedEmail,
           amount: category.priceKobo,
-          reference: paymentReference,
+          reference: txResult.paymentReference,
           callback_url: callbackUrl,
           metadata: {
-            registrationId: String(registration._id),
-            registrationCode,
+            registrationId: String(txResult.registrationId),
+            registrationCode: txResult.registrationCode,
             eventSlug: event.slug,
             attendeeRole: input.attendeeRole,
           },
@@ -829,44 +1250,34 @@ export async function createIndividualRegistration(
       }
 
       authorizationUrl = initJson.data.authorization_url;
-    } else if (deps.env.NODE_ENV === 'production') {
+      await PaymentModel.updateOne({ _id: txResult.paymentId }, { $set: { authorizationUrl } });
+    } catch (err) {
+      await cancelPendingRegistrationAtomically({
+        registrationId: txResult.registrationId,
+        paymentId: txResult.paymentId,
+        eventId: event._id as mongoose.Types.ObjectId,
+        categoryId: category.id,
+      });
+      if (err instanceof AppError) {
+        throw err;
+      }
       throw new AppError(
-        503,
-        'PAYSTACK_UNCONFIGURED',
-        'Online card payment is not yet configured. Please use Manual Bank Transfer or contact secretariat.',
+        502,
+        'PAYSTACK_INIT_FAILED',
+        'Could not initialize Paystack checkout. Please try again.',
       );
     }
-
-    const payment = await PaymentModel.create({
-      registrationId: registration._id,
-      eventId: event._id,
-      provider: 'paystack',
-      mode: paystackMode,
-      reference: paymentReference,
-      amountKobo: category.priceKobo,
-      status: 'pending',
-      authorizationUrl,
-    });
-    registration.paymentId = payment._id;
-    await registration.save();
-
-    return {
-      status: 'pending_payment' as const,
-      registrationCode: registration.registrationCode,
-      paymentReference,
-      amountKobo: category.priceKobo,
-      paymentMode: paystackMode,
-      authorizationUrl,
-      simulatedCheckout: paystackMode === 'simulated',
-    };
-  } catch (err) {
-    // Roll back atomically reserved seat if registration/payment creation failed
-    await EventModel.updateOne(
-      { _id: event._id, 'ticketCategories.id': category.id, 'ticketCategories.sold': { $gt: 0 } },
-      { $inc: { 'ticketCategories.$.sold': -1 } },
-    );
-    throw err;
   }
+
+  return {
+    status: 'pending_payment' as const,
+    registrationCode: txResult.registrationCode,
+    paymentReference: txResult.paymentReference,
+    amountKobo: category.priceKobo,
+    paymentMode: paystackMode,
+    authorizationUrl,
+    simulatedCheckout: paystackMode === 'simulated',
+  };
 }
 
 export async function verifyPaystackPayment(
@@ -902,32 +1313,24 @@ export async function verifyPaystackPayment(
     }
 
     if (simulatedOutcome === 'failed') {
-      payment.status = 'failed';
-      await payment.save();
-      if (registration.status === 'pending_payment') {
-        registration.status = 'cancelled';
-        await registration.save();
-        await EventModel.updateOne(
-          {
-            _id: registration.eventId,
-            'ticketCategories.id': registration.categoryId,
-            'ticketCategories.sold': { $gt: 0 },
-          },
-          { $inc: { 'ticketCategories.$.sold': -1 } },
-        );
-      }
+      await cancelPendingRegistrationAtomically({
+        registrationId: registration._id as mongoose.Types.ObjectId,
+        paymentId: payment._id as mongoose.Types.ObjectId,
+        eventId: registration.eventId as mongoose.Types.ObjectId,
+        categoryId: registration.categoryId,
+      });
       return {
         status: 'failed' as const,
         registrationCode: registration.registrationCode,
       };
     }
 
-    payment.status = 'succeeded';
-    payment.verifiedAt = new Date();
-    payment.verifiedBy = 'simulated-test-checkout';
-    await payment.save();
-
-    const ticket = await issueTicketForRegistration(registration._id, deps);
+    const { ticket } = await markPaymentSucceededAndIssueTicket({
+      paymentId: payment._id as mongoose.Types.ObjectId,
+      registrationId: registration._id as mongoose.Types.ObjectId,
+      verifiedBy: 'simulated-test-checkout',
+      deps,
+    });
     const qrDataUrl = await generateQrDataUrl(ticket.qrToken);
     return {
       status: 'confirmed' as const,
@@ -962,18 +1365,13 @@ export async function verifyPaystackPayment(
     verifyJson.data?.status === 'success' &&
     Number(verifyJson.data.amount) >= payment.amountKobo
   ) {
-    payment.status = 'succeeded';
-    payment.verifiedAt = new Date();
-    payment.verifiedBy = 'paystack-verify';
-    if (verifyJson.data.id) {
-      const evId = String(verifyJson.data.id);
-      if (!payment.webhookEventIds.includes(evId)) {
-        payment.webhookEventIds.push(evId);
-      }
-    }
-    await payment.save();
-
-    const ticket = await issueTicketForRegistration(registration._id, deps);
+    const { ticket } = await markPaymentSucceededAndIssueTicket({
+      paymentId: payment._id as mongoose.Types.ObjectId,
+      registrationId: registration._id as mongoose.Types.ObjectId,
+      verifiedBy: 'paystack-verify',
+      webhookEventId: verifyJson.data.id ? String(verifyJson.data.id) : undefined,
+      deps,
+    });
     const qrDataUrl = await generateQrDataUrl(ticket.qrToken);
     return {
       status: 'confirmed' as const,
@@ -1025,13 +1423,18 @@ export async function handlePaystackWebhook(
     throw new AppError(400, 'AMOUNT_MISMATCH', 'Paid amount is less than required ticket amount');
   }
 
-  payment.webhookEventIds.push(eventId);
-  payment.status = 'succeeded';
-  payment.verifiedAt = new Date();
-  payment.verifiedBy = 'paystack-webhook';
-  await payment.save();
+  const outcome = await markPaymentSucceededAndIssueTicket({
+    paymentId: payment._id as mongoose.Types.ObjectId,
+    registrationId: payment.registrationId as mongoose.Types.ObjectId,
+    verifiedBy: 'paystack-webhook',
+    webhookEventId: eventId,
+    deps,
+  });
 
-  await issueTicketForRegistration(payment.registrationId as mongoose.Types.ObjectId, deps);
+  if (outcome.wasAlreadySucceeded) {
+    return { duplicate: true };
+  }
+
   return { processed: true };
 }
 
@@ -1079,43 +1482,35 @@ export async function approveManualTransferPayment(
     throw new AppError(400, 'INVALID_ID', 'Invalid payment id');
   }
 
-  const payment = await PaymentModel.findById(paymentId);
+  const payment = await PaymentModel.findById(paymentId).lean();
   if (!payment) {
     throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
   }
   if (payment.provider !== 'manual_transfer') {
     throw new AppError(400, 'INVALID_PROVIDER', 'Only manual bank transfer payments can be manually approved');
   }
-  if (payment.status === 'succeeded') {
-    const existing = await issueTicketForRegistration(
-      payment.registrationId as mongoose.Types.ObjectId,
-      deps,
-    );
-    return { payment: payment.toObject(), ticket: existing };
-  }
 
-  payment.status = 'succeeded';
-  payment.verifiedBy = audit.actorEmail;
-  payment.verifiedAt = new Date();
-  await payment.save();
-
-  const ticket = await issueTicketForRegistration(
-    payment.registrationId as mongoose.Types.ObjectId,
+  const outcome = await markPaymentSucceededAndIssueTicket({
+    paymentId: payment._id as mongoose.Types.ObjectId,
+    registrationId: payment.registrationId as mongoose.Types.ObjectId,
+    verifiedBy: audit.actorEmail ?? 'admin',
     deps,
-  );
-
-  await recordAudit({
-    actorId: audit.actorId,
-    actorEmail: audit.actorEmail,
-    action: 'payment.manual_approved',
-    entity: 'payment',
-    entityId: String(payment._id),
-    diff: { reference: payment.reference, ticketNumber: ticket.ticketNumber },
-    requestId: audit.requestId,
-    ip: audit.ip,
   });
 
-  return { payment: payment.toObject(), ticket };
+  if (!outcome.wasAlreadySucceeded) {
+    await recordAudit({
+      actorId: audit.actorId,
+      actorEmail: audit.actorEmail,
+      action: 'payment.manual_approved',
+      entity: 'payment',
+      entityId: String(payment._id),
+      diff: { reference: payment.reference, ticketNumber: outcome.ticket.ticketNumber },
+      requestId: audit.requestId,
+      ip: audit.ip,
+    });
+  }
+
+  return { payment: outcome.payment, ticket: outcome.ticket };
 }
 
 export async function rejectManualTransferPayment(
@@ -1127,42 +1522,49 @@ export async function rejectManualTransferPayment(
     throw new AppError(400, 'INVALID_ID', 'Invalid payment id');
   }
 
-  const payment = await PaymentModel.findById(paymentId);
-  if (!payment) {
-    throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
-  }
-  if (payment.status === 'succeeded') {
-    throw new AppError(409, 'ALREADY_APPROVED', 'Cannot reject an already-approved payment');
-  }
+  const rejectedPayment = await runInTransaction(async (session) => {
+    const payment = await PaymentModel.findById(paymentId).session(session);
+    if (!payment) {
+      throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
+    }
+    if (payment.status === 'succeeded') {
+      throw new AppError(409, 'ALREADY_APPROVED', 'Cannot reject an already-approved payment');
+    }
 
-  payment.status = 'rejected';
-  payment.rejectionReason = reason?.trim() || 'Transfer could not be verified against bank alert';
-  payment.verifiedBy = audit.actorEmail;
-  payment.verifiedAt = new Date();
-  await payment.save();
+    payment.status = 'rejected';
+    payment.rejectionReason = reason?.trim() || 'Transfer could not be verified against bank alert';
+    payment.verifiedBy = audit.actorEmail;
+    payment.verifiedAt = new Date();
+    await payment.save({ session });
 
-  const reg = await RegistrationModel.findById(payment.registrationId);
-  if (reg && reg.status !== 'cancelled') {
-    reg.status = 'cancelled';
-    await reg.save();
-    await EventModel.updateOne(
-      { _id: reg.eventId, 'ticketCategories.id': reg.categoryId, 'ticketCategories.sold': { $gt: 0 } },
-      { $inc: { 'ticketCategories.$.sold': -1 } },
+    const reg = await RegistrationModel.findOneAndUpdate(
+      { _id: payment.registrationId, status: { $ne: 'cancelled' } },
+      { $set: { status: 'cancelled', holdExpiresAt: null } },
+      { new: false, session },
     );
-  }
+    if (reg) {
+      await EventModel.updateOne(
+        { _id: reg.eventId, 'ticketCategories.id': reg.categoryId, 'ticketCategories.sold': { $gt: 0 } },
+        { $inc: { 'ticketCategories.$.sold': -1 } },
+        { session },
+      );
+    }
+
+    return payment.toObject();
+  });
 
   await recordAudit({
     actorId: audit.actorId,
     actorEmail: audit.actorEmail,
     action: 'payment.manual_rejected',
     entity: 'payment',
-    entityId: String(payment._id),
-    diff: { reference: payment.reference, reason: payment.rejectionReason },
+    entityId: String(rejectedPayment._id),
+    diff: { reference: rejectedPayment.reference, reason: rejectedPayment.rejectionReason },
     requestId: audit.requestId,
     ip: audit.ip,
   });
 
-  return { payment: payment.toObject() };
+  return { payment: rejectedPayment };
 }
 
 export async function exportEventRegistrationsCsv(eventId: string, audit: AuditActorCtx) {

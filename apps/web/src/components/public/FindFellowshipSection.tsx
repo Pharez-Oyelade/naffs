@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, Compass } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import type {
@@ -81,6 +82,23 @@ export function FindFellowshipSection({
     () => coverage.states.find((s) => s.slug === selectedStateSlug) ?? null,
     [coverage.states, selectedStateSlug],
   );
+
+  const selectedStateInstitutions = useMemo(() => {
+    if (!selectedStateSlug) {
+      return { active: [] as PublicInstitutionOption[], unlisted: [] as PublicInstitutionOption[] };
+    }
+    const inState = institutions.filter((inst) => inst.stateSlug === selectedStateSlug);
+    const active: PublicInstitutionOption[] = [];
+    const unlisted: PublicInstitutionOption[] = [];
+    for (const inst of inState) {
+      if (inst.primaryFellowshipId || (inst.activeFellowshipCount ?? 0) > 0) {
+        active.push(inst);
+      } else {
+        unlisted.push(inst);
+      }
+    }
+    return { active, unlisted };
+  }, [institutions, selectedStateSlug]);
 
   function handleStateChange(nextSlug: string) {
     setSelectedStateSlug(nextSlug);
@@ -243,8 +261,8 @@ export function FindFellowshipSection({
               </form>
             </search>
 
-            {/* Quiet Utility Row */}
-            {/* <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-xs text-[var(--text-secondary)]">
+            {/* Quiet Utility Row: Nationwide Coverage Totals */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-xs text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Compass className="h-3.5 w-3.5 text-[var(--brand-amber)]" aria-hidden="true" />
                 {coverage.totals.activeFellowships > 0 ? (
@@ -260,31 +278,114 @@ export function FindFellowshipSection({
               </span>
 
               <Link
-                href="/fellowships?missing=1"
+                href="/fellowships"
                 className="font-semibold text-[var(--brand-navy)] underline decoration-[var(--brand-amber)]/60 underline-offset-4 transition-colors hover:text-[var(--brand-amber)]"
               >
-                Campus not listed? Request addition →
+                Browse full directory →
               </Link>
-            </div> */}
+            </div>
           </div>
 
-          {/* Right Column: Interactive Reusable Nigeria 37-State SVG Map */}
-          <div className="lg:col-span-7">
-            <NigeriaFellowshipMap
-              coverage={coverage}
-              selectedStateSlug={selectedStateSlug}
-              onSelectState={handleStateChange}
-              mode="teaser"
-              searchQuery={query}
-              matchedStateSlugs={mapFilterMatch.stateSlugs}
-              focusedInstitutionLabel={mapFilterMatch.label}
-              directActionHref={directFellowshipHref}
-              directActionLabel={
-                directFellowshipHref && selectedInstitution
-                  ? `Open ${selectedInstitution.abbreviation || selectedInstitution.name}`
-                  : null
-              }
-            />
+          {/* Right Column: Interactive Nigeria Map (desktop) / State Campuses List (mobile) */}
+          <div className={`${selectedState ? '' : 'hidden '}lg:col-span-7 lg:block`}>
+            {/* Mobile: show selected state's campuses inline without rendering the map */}
+            {selectedState ? (
+              <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white shadow-[0_12px_32px_-22px_rgba(54,7,12,0.18)] lg:hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[#fbf8f3] px-4 py-3">
+                  <div>
+                    <p className="font-serif text-base font-semibold text-[var(--brand-navy)]">
+                      {selectedState.name} Campuses
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {selectedStateInstitutions.active.length > 0
+                        ? `${selectedStateInstitutions.active.length} active ${selectedStateInstitutions.active.length === 1 ? 'fellowship' : 'fellowships'}`
+                        : 'No active fellowship listed yet'}
+                    </p>
+                  </div>
+                  <Link
+                    href={buildFellowshipsHref(selectedState.slug)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand-amber)] hover:text-[var(--brand-navy)]"
+                  >
+                    <span>View all</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                {selectedStateInstitutions.active.length > 0 ? (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {selectedStateInstitutions.active.slice(0, 6).map((inst) => (
+                      <li key={inst.id}>
+                        <Link
+                          href={
+                            inst.primaryFellowshipId
+                              ? `/fellowships/${inst.primaryFellowshipId}`
+                              : buildFellowshipsHref(inst.stateSlug, inst.name)
+                          }
+                          className="flex items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[#fbf8f3]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <Building2
+                                className="h-3.5 w-3.5 shrink-0 text-[var(--brand-amber)]"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate text-sm font-semibold text-[var(--brand-navy)]">
+                                {inst.name}
+                              </span>
+                            </div>
+                            {inst.abbreviation || inst.verified ? (
+                              <div className="mt-0.5 flex items-center gap-1.5 pl-5">
+                                {inst.abbreviation ? (
+                                  <span className="rounded bg-[#f4ece3] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[var(--brand-navy)]">
+                                    {inst.abbreviation}
+                                  </span>
+                                ) : null}
+                                {inst.verified ? (
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-800">
+                                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                    Verified
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                          <ArrowRight
+                            className="h-4 w-4 shrink-0 text-[var(--brand-amber)]"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="p-4 text-xs text-[var(--text-secondary)]">
+                    <p>
+                      No campus fellowships are listed in <strong>{selectedState.name}</strong> yet.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {/* Desktop: full interactive map */}
+            <div className="hidden lg:block">
+              <NigeriaFellowshipMap
+                coverage={coverage}
+                selectedStateSlug={selectedStateSlug}
+                onSelectState={handleStateChange}
+                mode="teaser"
+                searchQuery={query}
+                matchedStateSlugs={mapFilterMatch.stateSlugs}
+                focusedInstitutionLabel={mapFilterMatch.label}
+                directActionHref={directFellowshipHref}
+                directActionLabel={
+                  directFellowshipHref && selectedInstitution
+                    ? `Open ${selectedInstitution.abbreviation || selectedInstitution.name}`
+                    : null
+                }
+                institutions={institutions}
+              />
+            </div>
           </div>
         </div>
       </div>

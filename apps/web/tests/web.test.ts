@@ -118,6 +118,8 @@ describe('Web workspace checks', () => {
       'kaduna',
     );
     expect(findExactInstitutionMatch(indexed, 'oau', '')?.stateSlug).toBe('osun');
+    expect(findExactInstitutionMatch(indexed, 'FSF UI', '')?.stateSlug).toBe('oyo');
+    expect(filterIndexedInstitutions(indexed, '', 'FSF OAU').primary[0]?.slug).toBe('oau');
     expect(findExactInstitutionMatch(indexed, 'University', '')).toBeNull();
   });
 

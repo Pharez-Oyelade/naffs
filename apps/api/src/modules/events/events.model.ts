@@ -103,8 +103,24 @@ const registrationSchema = new Schema(
   { timestamps: true, versionKey: false },
 );
 
+export const ACTIVE_REGISTRATION_STATUSES = [
+  'pending_payment',
+  'awaiting_verification',
+  'confirmed',
+] as const;
+
 registrationSchema.index({ eventId: 1, status: 1, createdAt: -1 });
-registrationSchema.index({ eventId: 1, email: 1 });
+registrationSchema.index(
+  { eventId: 1, email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: [...ACTIVE_REGISTRATION_STATUSES] },
+    },
+    name: 'uniq_active_registration_per_event_email',
+  },
+);
+registrationSchema.index({ email: 1, createdAt: -1 });
 
 const manualProofSubSchema = new Schema(
   {

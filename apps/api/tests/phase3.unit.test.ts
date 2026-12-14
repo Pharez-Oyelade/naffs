@@ -8,6 +8,12 @@ import {
   ToggleEventRegistrationSchema,
 } from '@naffs/shared';
 import { createApp } from '../src/app.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
+import {
+  ACTIVE_REGISTRATION_STATUSES,
+  RegistrationModel,
+  TicketModel,
+} from '../src/modules/events/events.model.js';
 import {
   generateRegistrationCode,
   generateRoleTicketNumber,
@@ -237,5 +243,56 @@ describe('Phase 3 Events, Individual Registration, Payments & Ticket Pass Guardr
       .set('x-paystack-signature', 'invalid-sig')
       .send({ event: 'charge.success', data: { reference: 'FAKE' } });
     expect(webhookRes.status).toBe(401);
+  });
+
+  it('defines unique partial index for active registration per email per event and unique ticket numbers', () => {
+    const regIndexes = RegistrationModel.schema.indexes();
+    const activeEmailIdx = regIndexes.find(
+      ([fields]) => fields.eventId === 1 && fields.email === 1,
+    );
+    expect(activeEmailIdx).toBeTruthy();
+    const [, idxOptions] = activeEmailIdx!;
+    expect(idxOptions.unique).toBe(true);
+    expect(idxOptions.partialFilterExpression).toEqual({
+      status: { $in: [...ACTIVE_REGISTRATION_STATUSES] },
+    });
+
+    const ticketNumberPath = TicketModel.schema.path('ticketNumber') as {
+      options?: { unique?: boolean };
+    };
+    const registrationIdPath = TicketModel.schema.path('registrationId') as {
+      options?: { unique?: boolean };
+    };
+    expect(ticketNumberPath.options?.unique).toBe(true);
+    expect(registrationIdPath.options?.unique).toBe(true);
+  });
+
+  it('maps MongoDB E11000 duplicate-key errors to HTTP 409 DUPLICATE_RESOURCE', () => {
+    let statusCode = 0;
+    let body: unknown = null;
+    const fakeRes = {
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        body = payload;
+        return this;
+      },
+    };
+
+    errorHandler(
+      Object.assign(new Error('E11000 duplicate key error'), { code: 11000 }),
+      { requestId: 'req-dup-1' } as never,
+      fakeRes as never,
+      () => {},
+    );
+
+    expect(statusCode).toBe(409);
+    expect(body).toEqual({
+      code: 'DUPLICATE_RESOURCE',
+      message: 'A conflicting record already exists.',
+      requestId: 'req-dup-1',
+    });
   });
 });

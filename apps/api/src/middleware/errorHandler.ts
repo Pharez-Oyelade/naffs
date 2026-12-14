@@ -51,6 +51,21 @@ export function errorHandler(
     return;
   }
 
+  if (
+    err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 11000
+  ) {
+    const payload: ApiErrorShape = {
+      code: 'DUPLICATE_RESOURCE',
+      message: 'A conflicting record already exists.',
+      requestId: req.requestId,
+    };
+    res.status(409).json(payload);
+    return;
+  }
+
   const isProd = process.env.NODE_ENV === 'production';
   const payload: ApiErrorShape = {
     code: 'INTERNAL_ERROR',

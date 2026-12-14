@@ -12,6 +12,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  PlusCircle,
   RotateCcw,
   X,
   ZoomOut,
@@ -20,6 +21,7 @@ import Link from 'next/link';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   PublicFellowshipItem,
+  PublicInstitutionOption,
   PublicOrgsCoveragePayload,
   PublicStateCoverageItem,
 } from '@/lib/publicApi';
@@ -59,7 +61,104 @@ export interface NigeriaFellowshipMapProps {
   /** Optional direct href & label for teaser mode when a single institution fellowship is selected */
   directActionHref?: string | null;
   directActionLabel?: string | null;
+  /** Indexed institutions used in teaser mode to populate the in-map campus panel */
+  institutions?: readonly PublicInstitutionOption[];
+  /** Opens the missing-campus submission modal pre-filled for a state (and optional institution) */
+  onRequestMissingCampus?: (stateSlug: string, institutionName?: string) => void;
   className?: string;
+}
+
+type ArrowDirection = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
+
+/**
+ * Finds the best visual neighbor in the pressed arrow direction using live
+ * getBoundingClientRect() geometry. Prefers perpendicular-overlapping candidates
+ * before falling back to a weighted gap + perpendicular offset score.
+ * Returns null at outer boundaries so callers can preserve native viewport scrolling.
+ */
+function findSpatialNeighbor(
+  currentSlug: string,
+  direction: ArrowDirection,
+  pathRefs: Record<string, SVGPathElement | null>,
+): string | null {
+  const currentEl = pathRefs[currentSlug];
+  if (!currentEl) return null;
+  const currentRect = currentEl.getBoundingClientRect();
+  if (currentRect.width === 0 && currentRect.height === 0) return null;
+
+  const currentCx = currentRect.left + currentRect.width / 2;
+  const currentCy = currentRect.top + currentRect.height / 2;
+  // Allow modest overlap tolerance because concave state polygons interleave at borders
+  const edgeTolerance = 12;
+  const fallbackWeight = 2.5;
+
+  let bestAlignedSlug: string | null = null;
+  let bestAlignedGap = Number.POSITIVE_INFINITY;
+  let bestAlignedPerp = Number.POSITIVE_INFINITY;
+
+  let bestFallbackSlug: string | null = null;
+  let bestFallbackScore = Number.POSITIVE_INFINITY;
+
+  for (const state of NIGERIA_STATE_SHAPES) {
+    if (state.slug === currentSlug) continue;
+    const el = pathRefs[state.slug];
+    if (!el) continue;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    let inDirection = false;
+    let gap = 0;
+    let overlapsPerp = false;
+    let perpOffset = 0;
+
+    if (direction === 'ArrowRight') {
+      inDirection = rect.left >= currentRect.right - edgeTolerance && cx > currentCx;
+      gap = Math.max(0, rect.left - currentRect.right);
+      overlapsPerp = rect.bottom > currentRect.top && rect.top < currentRect.bottom;
+      perpOffset = Math.abs(cy - currentCy);
+    } else if (direction === 'ArrowLeft') {
+      inDirection = rect.right <= currentRect.left + edgeTolerance && cx < currentCx;
+      gap = Math.max(0, currentRect.left - rect.right);
+      overlapsPerp = rect.bottom > currentRect.top && rect.top < currentRect.bottom;
+      perpOffset = Math.abs(cy - currentCy);
+    } else if (direction === 'ArrowDown') {
+      inDirection = rect.top >= currentRect.bottom - edgeTolerance && cy > currentCy;
+      gap = Math.max(0, rect.top - currentRect.bottom);
+      overlapsPerp = rect.right > currentRect.left && rect.left < currentRect.right;
+      perpOffset = Math.abs(cx - currentCx);
+    } else {
+      inDirection = rect.bottom <= currentRect.top + edgeTolerance && cy < currentCy;
+      gap = Math.max(0, currentRect.top - rect.bottom);
+      overlapsPerp = rect.right > currentRect.left && rect.left < currentRect.right;
+      perpOffset = Math.abs(cx - currentCx);
+    }
+
+    if (!inDirection) continue;
+
+    if (overlapsPerp) {
+      if (
+        gap < bestAlignedGap - 1 ||
+        (Math.abs(gap - bestAlignedGap) <= 1 && perpOffset < bestAlignedPerp)
+      ) {
+        bestAlignedGap = gap;
+        bestAlignedPerp = perpOffset;
+        bestAlignedSlug = state.slug;
+      }
+    } else {
+      const score = gap + fallbackWeight * perpOffset;
+      if (score < bestFallbackScore) {
+        bestFallbackScore = score;
+        bestFallbackSlug = state.slug;
+      }
+    }
+  }
+
+  return bestAlignedSlug ?? bestFallbackSlug;
 }
 
 const MAP_WIDTH = 800;
@@ -114,9 +213,12 @@ export function NigeriaFellowshipMap({
   onJumpToResults,
   directActionHref = null,
   directActionLabel = null,
+  institutions = [],
+  onRequestMissingCampus,
   className = '',
 }: NigeriaFellowshipMapProps) {
   const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
+  const [focusedSlug, setFocusedSlug] = useState<string | null>(null);
   const [selectedZone, setSelectedZone] = useState<MapZone | ''>('');
   const [zoomDismissedKey, setZoomDismissedKey] = useState<string | null>(null);
   const [overlayDismissedKey, setOverlayDismissedKey] = useState<string | null>(null);
@@ -167,11 +269,29 @@ export function NigeriaFellowshipMap({
     return inState.length > 0 ? inState : hasInstitutionFilter ? fellowships : [];
   }, [autoFocusSlug, fellowships, hasInstitutionFilter]);
 
+  // Indexed institutions belonging to the focused state (teaser mode)
+  const teaserStateInstitutions = useMemo(() => {
+    if (mode !== 'teaser' || !autoFocusSlug) {
+      return { active: [] as PublicInstitutionOption[], unlisted: [] as PublicInstitutionOption[] };
+    }
+    const inState = institutions.filter((inst) => inst.stateSlug === autoFocusSlug);
+    const active: PublicInstitutionOption[] = [];
+    const unlisted: PublicInstitutionOption[] = [];
+    for (const inst of inState) {
+      if (inst.primaryFellowshipId || (inst.activeFellowshipCount ?? 0) > 0) {
+        active.push(inst);
+      } else {
+        unlisted.push(inst);
+      }
+    }
+    return { active, unlisted };
+  }, [mode, autoFocusSlug, institutions]);
+
   const showFloatingCard =
-    mode === 'directory' &&
     Boolean(autoFocusShape) &&
     isZoomed &&
-    overlayDismissedKey !== zoomKey;
+    overlayDismissedKey !== zoomKey &&
+    (mode === 'directory' || mode === 'teaser');
 
   // Dock card on opposite side of the state's natural X position so it never covers the state
   const cardOnRight = (autoFocusShape?.labelX ?? 400) < 430;
@@ -239,10 +359,12 @@ export function NigeriaFellowshipMap({
   const activeCoverage = activeShape ? coverageBySlug.get(activeShape.slug) : undefined;
   const selectedCoverage = selectedShape ? coverageBySlug.get(selectedShape.slug) : undefined;
 
-  // Roving tabIndex anchor so keyboard users can explore the map with arrows without 37 Tab stops
-  const focusTargetSlug = selectedStateSlug || NIGERIA_STATE_SHAPES[0]?.slug || 'lagos';
+  // Roving tabIndex anchor decoupled from selection so arrow keys move focus without rewriting form state
+  const focusTargetSlug =
+    focusedSlug || selectedStateSlug || NIGERIA_STATE_SHAPES[0]?.slug || 'lagos';
 
   function handleStateClick(slug: string) {
+    setFocusedSlug(slug);
     setInspectedChapterId(null);
     setOverlayDismissedKey(null);
     if (selectedStateSlug === slug) {
@@ -252,31 +374,48 @@ export function NigeriaFellowshipMap({
     }
   }
 
-  function handleStateKeyDown(e: KeyboardEvent<SVGPathElement>, index: number, slug: string) {
+  function handleStateKeyDown(e: KeyboardEvent<SVGPathElement>, slug: string) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      setZoomDismissedKey(null);
       handleStateClick(slug);
       return;
     }
 
-    let nextIndex: number | null = null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-      nextIndex = (index + 1) % NIGERIA_STATE_SHAPES.length;
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-      nextIndex = (index - 1 + NIGERIA_STATE_SHAPES.length) % NIGERIA_STATE_SHAPES.length;
-    } else if (e.key === 'Home') {
-      nextIndex = 0;
-    } else if (e.key === 'End') {
-      nextIndex = NIGERIA_STATE_SHAPES.length - 1;
+    if (e.key === 'Home' || e.key === 'End') {
+      const target =
+        e.key === 'Home'
+          ? NIGERIA_STATE_SHAPES[0]
+          : NIGERIA_STATE_SHAPES[NIGERIA_STATE_SHAPES.length - 1];
+      if (target && target.slug !== slug) {
+        e.preventDefault();
+        setFocusedSlug(target.slug);
+        setHoveredSlug(target.slug);
+        const targetEl = pathRefs.current[target.slug];
+        targetEl?.focus();
+        targetEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      return;
     }
 
-    if (nextIndex !== null) {
+    if (
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight'
+    ) {
+      const nextSlug = findSpatialNeighbor(slug, e.key, pathRefs.current);
+      // Preserve native viewport scrolling when no neighbor exists in the pressed direction
+      if (!nextSlug) return;
+
       e.preventDefault();
-      const target = NIGERIA_STATE_SHAPES[nextIndex];
-      if (target) {
-        onSelectState(target.slug);
-        pathRefs.current[target.slug]?.focus();
-      }
+      setFocusedSlug(nextSlug);
+      setHoveredSlug(nextSlug);
+      const targetEl = pathRefs.current[nextSlug];
+      targetEl?.focus();
+      targetEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
 
@@ -373,15 +512,15 @@ export function NigeriaFellowshipMap({
 
         <svg
           viewBox={NIGERIA_MAP_VIEWBOX}
-          role="group"
-          aria-label="Interactive map of Nigeria's 36 states and Federal Capital Territory. Select a state or use arrow keys to navigate."
+          role="listbox"
+          aria-label="Interactive map of Nigeria's 36 states and Federal Capital Territory. Use arrow keys to move across states and press Enter or Space to select."
           className="mx-auto block h-auto w-full max-w-[560px] select-none overflow-hidden"
           onMouseLeave={() => setHoveredSlug(null)}
         >
           <g className="naffs-map-viewport" style={{ transform: cameraTransform }}>
             {/* State Polygons */}
             <g>
-              {NIGERIA_STATE_SHAPES.map((state, index) => {
+              {NIGERIA_STATE_SHAPES.map((state) => {
                 const info = coverageBySlug.get(state.slug);
                 const count = info?.fellowshipCount ?? 0;
                 const isSelected = selectedStateSlug === state.slug;
@@ -397,17 +536,19 @@ export function NigeriaFellowshipMap({
                 const isDimmed = isDimmedByQuery || isDimmedByZone;
                 const isHovered = hoveredSlug === state.slug;
                 const hasChapters = count > 0;
+                const isHighDensity = count >= 3;
 
-                let fill = '#f2e8dc';
-                let stroke = '#d7c3ae';
+                let fill = '#f5f0e8';
+                let stroke = '#d6c8b8';
                 let strokeWidth = 1.1;
 
                 if (hasChapters) {
-                  fill = '#ecd6b0';
-                  stroke = '#c79b56';
+                  fill = isHighDensity ? '#dfa33a' : '#f2d393';
+                  stroke = isHighDensity ? '#8a5609' : '#b6832c';
+                  strokeWidth = isHighDensity ? 1.35 : 1.2;
                 }
                 if (isInSelectedZone && !isSelected && !hasChapters) {
-                  fill = '#f5e7d0';
+                  fill = '#f7e9cf';
                   stroke = '#c3923e';
                   strokeWidth = 1.3;
                 }
@@ -417,7 +558,7 @@ export function NigeriaFellowshipMap({
                   strokeWidth = 1.7;
                 }
                 if (isHovered && !isSelected) {
-                  fill = '#e0a938';
+                  fill = '#c98a1c';
                   stroke = '#561018';
                   strokeWidth = 1.6;
                 }
@@ -440,18 +581,21 @@ export function NigeriaFellowshipMap({
                     strokeOpacity={isDimmed ? 0.42 : 1}
                     strokeWidth={strokeWidth}
                     strokeLinejoin="round"
-                    role="button"
+                    role="option"
                     tabIndex={state.slug === focusTargetSlug ? 0 : -1}
-                    aria-pressed={isSelected}
+                    aria-selected={isSelected}
                     aria-label={`${state.name} (${state.zone}): ${formatStateStats(info)}`}
                     onMouseEnter={() => setHoveredSlug(state.slug)}
-                    onFocus={() => setHoveredSlug(state.slug)}
+                    onFocus={() => {
+                      setFocusedSlug(state.slug);
+                      setHoveredSlug(state.slug);
+                    }}
                     onBlur={() => setHoveredSlug((prev) => (prev === state.slug ? null : prev))}
                     onClick={() => {
                       setZoomDismissedKey(null);
                       handleStateClick(state.slug);
                     }}
-                    onKeyDown={(e) => handleStateKeyDown(e, index, state.slug)}
+                    onKeyDown={(e) => handleStateKeyDown(e, state.slug)}
                     className="cursor-pointer outline-none transition-[fill,fill-opacity,stroke] duration-250 ease-out focus-visible:stroke-[#94600c] focus-visible:stroke-[3px]"
                   >
                     <title>{`${state.name} · ${state.zone}`}</title>
@@ -527,26 +671,39 @@ export function NigeriaFellowshipMap({
                       />
                     ) : null}
 
-                    {/* Readable Chapter Count Pill on Active States */}
+                    {/* Exact Chapter Count Pill on Active States */}
                     {count > 0 && !isMatchedByQuery ? (
                       <g>
-                        <circle
-                          cx={lx}
-                          cy={showCode ? ly - 12 : ly}
-                          r={isSelected ? 7.5 : 6.8}
-                          fill={isSelected ? '#f0c259' : '#36070c'}
-                          stroke="#fbf8f3"
-                          strokeWidth={1.3}
-                        />
+                        {count >= 10 ? (
+                          <rect
+                            x={lx - (count >= 100 ? 11.5 : 9)}
+                            y={(showCode ? ly - 12 : ly) - 7}
+                            width={count >= 100 ? 23 : 18}
+                            height={14}
+                            rx={7}
+                            fill={isSelected ? '#f0c259' : '#36070c'}
+                            stroke="#fbf8f3"
+                            strokeWidth={1.3}
+                          />
+                        ) : (
+                          <circle
+                            cx={lx}
+                            cy={showCode ? ly - 12 : ly}
+                            r={isSelected ? 7.5 : 6.8}
+                            fill={isSelected ? '#f0c259' : '#36070c'}
+                            stroke="#fbf8f3"
+                            strokeWidth={1.3}
+                          />
+                        )}
                         <text
                           x={lx}
                           y={(showCode ? ly - 12 : ly) + 2.8}
                           textAnchor="middle"
-                          fontSize={8}
+                          fontSize={count >= 100 ? 7 : 8}
                           fontWeight={800}
                           fill={isSelected ? '#36070c' : '#f0c259'}
                         >
-                          {count > 9 ? '9+' : count}
+                          {count}
                         </text>
                       </g>
                     ) : null}
@@ -581,8 +738,8 @@ export function NigeriaFellowshipMap({
           </g>
         </svg>
 
-        {/* Spatial Floating Overlay Card beside the zoomed state (Directory Mode) */}
-        {showFloatingCard && autoFocusShape ? (
+        {/* Spatial Floating Overlay Card beside the zoomed state (Directory & Teaser Modes) */}
+        {showFloatingCard && autoFocusShape && mode === 'directory' ? (
           <aside
             aria-label={`${autoFocusShape.name} fellowship details`}
             className={`z-20 mt-3 w-full overflow-hidden rounded-2xl border border-[var(--brand-navy)]/15 bg-white/95 shadow-[0_20px_48px_-16px_rgba(34,3,7,0.36)] backdrop-blur-md sm:absolute sm:top-13 sm:mt-0 sm:w-[276px] md:w-[300px] ${
@@ -791,6 +948,209 @@ export function NigeriaFellowshipMap({
             ) : null}
           </aside>
         ) : null}
+
+        {/* Spatial Floating Campus Panel beside the zoomed state (Homepage Teaser Mode) */}
+        {showFloatingCard && autoFocusShape && mode === 'teaser' ? (
+          <aside
+            aria-label={`${autoFocusShape.name} campus fellowships`}
+            className={`z-20 mt-3 w-full overflow-hidden rounded-2xl border border-[var(--brand-navy)]/15 bg-white/95 shadow-[0_20px_48px_-16px_rgba(34,3,7,0.36)] backdrop-blur-md sm:absolute sm:top-13 sm:mt-0 sm:w-[280px] md:w-[308px] ${
+              cardOnRight ? 'sm:right-3.5' : 'sm:left-3.5'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] bg-[#fbf8f3]/95 px-3.5 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate font-serif text-base font-semibold leading-tight text-[var(--brand-navy)]">
+                  {autoFocusShape.name} Campuses
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                  {teaserStateInstitutions.active.length > 0
+                    ? `${teaserStateInstitutions.active.length} active ${teaserStateInstitutions.active.length === 1 ? 'fellowship' : 'fellowships'} · ${autoFocusShape.zone}`
+                    : `${autoFocusShape.zone} · Directory expanding`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOverlayDismissedKey(zoomKey)}
+                aria-label="Hide state campus panel"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="max-h-[250px] overflow-y-auto overscroll-contain">
+              {teaserStateInstitutions.active.length > 0 ? (
+                <ul className="divide-y divide-[var(--border-subtle)]">
+                  {teaserStateInstitutions.active.map((inst) => {
+                    const href = inst.primaryFellowshipId
+                      ? `/fellowships/${inst.primaryFellowshipId}`
+                      : buildFellowshipsHref(inst.stateSlug, inst.name);
+                    return (
+                      <li key={inst.id}>
+                        <Link
+                          href={href}
+                          className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-[#fbf8f3]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <Building2
+                                className="h-3.5 w-3.5 shrink-0 text-[var(--brand-amber)]"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate text-xs font-bold text-[var(--brand-navy)]">
+                                {inst.name}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-5">
+                              {inst.abbreviation ? (
+                                <span className="rounded bg-[#f4ece3] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[var(--brand-navy)]">
+                                  {inst.abbreviation}
+                                </span>
+                              ) : null}
+                              {inst.verified ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-800">
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  Verified
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--brand-amber)]"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+
+              {onRequestMissingCampus && teaserStateInstitutions.unlisted.length > 0 ? (
+                <div
+                  className={
+                    teaserStateInstitutions.active.length > 0
+                      ? 'border-t border-[var(--border-subtle)] bg-[#fbf8f3]/60'
+                      : ''
+                  }
+                >
+                  <p className="px-3.5 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    No chapter listed yet — help us add one
+                  </p>
+                  <ul className="divide-y divide-[var(--border-subtle)]/70">
+                    {teaserStateInstitutions.unlisted.slice(0, 6).map((inst) => (
+                      <li key={inst.id}>
+                        <button
+                          type="button"
+                          onClick={() => onRequestMissingCampus(autoFocusShape.slug, inst.name)}
+                          className="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition-colors hover:bg-white"
+                        >
+                          <span className="min-w-0 truncate text-xs font-medium text-[var(--text-secondary)]">
+                            {inst.name}
+                            {inst.abbreviation ? ` (${inst.abbreviation})` : ''}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[var(--brand-amber)]">
+                            <PlusCircle className="h-3 w-3" aria-hidden="true" />
+                            Add
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {teaserStateInstitutions.active.length === 0 &&
+              (!onRequestMissingCampus || teaserStateInstitutions.unlisted.length === 0) ? (
+                <div className="space-y-2.5 p-3.5 text-xs text-[var(--text-secondary)]">
+                  <p className="leading-relaxed">
+                    No campus chapters are listed in <strong>{autoFocusShape.name}</strong> yet.
+                  </p>
+                  {onRequestMissingCampus ? (
+                    <button
+                      type="button"
+                      onClick={() => onRequestMissingCampus(autoFocusShape.slug)}
+                      className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-navy)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-navy-soft)]"
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Submit a campus in {autoFocusShape.name}</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Footer actions */}
+            {teaserStateInstitutions.active.length > 0 || onRequestMissingCampus ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[#fbf8f3]/90 px-3.5 py-2">
+                {teaserStateInstitutions.active.length > 0 ? (
+                  <Link
+                    href={buildFellowshipsHref(autoFocusShape.slug)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-navy)] hover:text-[var(--brand-amber)]"
+                  >
+                    <span>All in {autoFocusShape.name}</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                {onRequestMissingCampus &&
+                (teaserStateInstitutions.active.length > 0 ||
+                  teaserStateInstitutions.unlisted.length > 0) ? (
+                  <button
+                    type="button"
+                    onClick={() => onRequestMissingCampus(autoFocusShape.slug)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-amber)] hover:text-[var(--brand-navy)]"
+                  >
+                    <PlusCircle className="h-3 w-3" aria-hidden="true" />
+                    <span>Campus not listed?</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
+
+      {/* Compact Coverage Legend */}
+      <div
+        aria-label="Map coverage legend"
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-[var(--border-subtle)]/70 bg-white px-4 py-2 text-[11px] text-[var(--text-secondary)] sm:px-5"
+      >
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-xs border border-[#d6c8b8] bg-[#f5f0e8]"
+              aria-hidden="true"
+            />
+            <span>No chapter yet</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-xs border border-[#b6832c] bg-[#f2d393]"
+              aria-hidden="true"
+            />
+            <span>1–2 chapters</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-xs border border-[#8a5609] bg-[#dfa33a]"
+              aria-hidden="true"
+            />
+            <span>3+ chapters</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-xs border border-[#f0c259] bg-[#36070c]"
+              aria-hidden="true"
+            />
+            <span>Selected</span>
+          </span>
+        </div>
+        <span className="hidden text-[10px] font-medium text-[var(--text-secondary)]/85 sm:inline">
+          Click any state or use arrow keys + Enter
+        </span>
       </div>
 
       {/* Sleek Bottom Readout Bar (redundant chapter list removed — handled by spatial overlay card) */}

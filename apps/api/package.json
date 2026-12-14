@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run tests/app.test.ts tests/phase1.unit.test.ts tests/phase2.unit.test.ts tests/phase3.unit.test.ts tests/phase5.unit.test.ts",
-    "test:integration": "vitest run tests/phase1.integration.test.ts",
+    "test:integration": "vitest run tests/phase1.integration.test.ts tests/events.registration.integration.test.ts",
     "seed:states": "tsx src/scripts/seedStates.ts",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "import:orgs": "tsx src/scripts/importOrgsCsv.ts"

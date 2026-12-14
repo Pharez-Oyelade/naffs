@@ -105,7 +105,7 @@ export function EventRegistrationPopup({ event }: { event: PublicEventItem | nul
 
         <div className="relative z-10 flex items-start justify-between gap-4">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-amber-bright)]/40 bg-[var(--brand-navy-deep)]/80 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--brand-amber-light)]">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            {/* <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> */}
             <span>Registration Open · {event.shortCode}</span>
           </span>
 

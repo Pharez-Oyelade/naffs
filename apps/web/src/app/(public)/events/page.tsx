@@ -192,7 +192,9 @@ export default async function PublicEventsPage() {
                           href={`/events/${ev.slug}/register`}
                           className="naffs-interactive-btn inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--brand-navy)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-navy-soft)]"
                         >
-                          <span>Register Now</span>
+                          <span className="inline-flex items-center gap-1">
+                            Register <span className="hidden md:inline">Now</span>
+                          </span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                       ) : null}

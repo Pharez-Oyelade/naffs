@@ -1,10 +1,9 @@
 'use client';
 
-import { Menu } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SiteSettingsInput } from '@naffs/shared';
 
 function NaFFSEmblem() {
@@ -23,7 +22,7 @@ function NaFFSEmblem() {
 type HeaderScrollMode = 'top' | 'scrolled-expanded' | 'scrolled-compact';
 
 const SCROLL_PILL_THRESHOLD = 24;
-const BRAND_COMPACT_THRESHOLD = 260;
+const BRAND_COMPACT_THRESHOLD = 200;
 const DIRECTION_DEADBAND = 24;
 
 let currentScrollMode: HeaderScrollMode = 'top';
@@ -102,8 +101,8 @@ function getHeaderScrollModeSnapshot(): HeaderScrollMode {
 
 function isNavLinkActive(pathname: string | null, href: string): boolean {
   if (!pathname) return false;
-  const cleanHref = href.split(/[?#]/)[0]?.replace(/\/+$/, '') || '/';
-  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const cleanHref = href.split(/[?#]/)[0]?.replace(/\/+$/, '').toLowerCase() || '/';
+  const cleanPath = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (cleanHref === '/') return cleanPath === '/';
   return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`);
 }
@@ -114,7 +113,11 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   const headerRef = useRef<HTMLElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const menuCollapseRef = useRef<HTMLDivElement>(null);
+  const menuShellRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const lastCollapsedWidthRef = useRef(0);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const scrollMode = useSyncExternalStore(
     subscribeHeaderScrollMode,
     getHeaderScrollModeSnapshot,
@@ -123,10 +126,47 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   const isScrolled = scrollMode !== 'top';
   const isBrandCompact = scrollMode === 'scrolled-compact';
 
+  // Keep inert attribute synced on mobile menu panel so hidden links are unreachable by keyboard
+  useEffect(() => {
+    const header = headerRef.current;
+    const collapse = menuCollapseRef.current;
+    if (!header || !collapse) return;
+    const collapsed = header.classList.contains('is-collapsed');
+    collapse.inert = collapsed && !isMenuOpen;
+  }, [isMenuOpen]);
+
+  // Escape & outside-pointer dismiss when mobile menu is expanded
+  useEffect(() => {
+    if (!isMenuOpen) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    }
+
+    function handlePointerDown(e: PointerEvent) {
+      const shell = menuShellRef.current;
+      if (shell && !shell.contains(e.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [isMenuOpen]);
+
   useLayoutEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
     const menu = menuRef.current;
+    const collapse = menuCollapseRef.current;
     if (!header || !inner || !menu) return;
 
     function measureAndSync(forceMeasure = false) {
@@ -139,34 +179,25 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
         return;
       }
 
-      const wasOpen =
-        !currentlyWide &&
-        menu.hasAttribute('popover') &&
-        typeof menu.matches === 'function' &&
-        menu.matches(':popover-open');
-
       header.classList.add('is-measuring');
       header.classList.remove('is-collapsed');
       header.classList.add('is-wide');
-      menu.removeAttribute('popover');
 
       const fitsInline = inner.scrollWidth <= inner.clientWidth;
 
       if (fitsInline) {
         header.classList.add('is-wide');
         header.classList.remove('is-collapsed');
-        menu.removeAttribute('popover');
+        if (collapse) collapse.inert = false;
+        if (!forceMeasure && header.dataset.menuOpen === 'true') {
+          setIsMenuOpen(false);
+        }
       } else {
         header.classList.remove('is-wide');
         header.classList.add('is-collapsed');
-        menu.setAttribute('popover', 'auto');
         lastCollapsedWidthRef.current = currentWidth;
-        if (wasOpen && typeof menu.showPopover === 'function') {
-          try {
-            menu.showPopover();
-          } catch {
-            // Ignore if browser rejects re-open during rapid resize
-          }
+        if (collapse) {
+          collapse.inert = header.dataset.menuOpen !== 'true';
         }
       }
 
@@ -203,15 +234,19 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
       ref={headerRef}
       data-scrolled={isScrolled ? 'true' : undefined}
       data-brand-compact={isBrandCompact ? 'true' : undefined}
+      data-menu-open={isMenuOpen ? 'true' : undefined}
       className="site-header pointer-events-none fixed inset-x-0 top-0 z-40"
     >
+      <div aria-hidden="true" className="site-menu-backdrop" onClick={() => setIsMenuOpen(false)} />
+
       <div
         ref={innerRef}
-        className="header-inner mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3.5 sm:px-5 sm:py-4"
+        className="header-inner relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3.5 sm:px-5 sm:py-4"
       >
         <Link
           href="/"
           aria-label={`${settings.shortName} — ${settings.organizationName}`}
+          onClick={() => setIsMenuOpen(false)}
           className="brand-link pointer-events-auto group inline-flex items-center rounded-full py-1.5 pl-3 pr-4 text-[var(--brand-navy)]"
         >
           <NaFFSEmblem />
@@ -225,53 +260,70 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
         </Link>
 
         <nav className="site-nav pointer-events-auto flex items-center" aria-label="Primary">
-          <button
-            type="button"
-            className="menu-button naffs-interactive-btn inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--brand-navy)]/15 bg-white/95 px-4 py-2 text-sm font-semibold text-[var(--brand-navy)] shadow-[0_8px_22px_-12px_rgb(var(--brand-shadow-rgb)/0.24)] backdrop-blur-md hover:border-[var(--brand-navy)]/35 hover:bg-white"
-            popoverTarget={menuId}
-            popoverTargetAction="toggle"
-            aria-controls={menuId}
-          >
-            <Menu className="h-4 w-4" aria-hidden="true" />
-            <span>Menu</span>
-          </button>
-
-          <ul
-            ref={menuRef}
-            id={menuId}
-            className="site-menu space-y-1 sm:space-y-0"
-            {...({ popover: 'auto' } as Record<string, string>)}
-          >
-            {links.map((item) => {
-              const isCurrent = isNavLinkActive(pathname, item.href);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={isCurrent ? 'page' : undefined}
-                    data-active={isCurrent ? 'true' : undefined}
-                    onClick={() => {
-                      const menu = menuRef.current;
-                      if (menu?.hasAttribute('popover') && typeof menu.hidePopover === 'function') {
-                        try {
-                          menu.hidePopover();
-                        } catch {
-                          // No-op if already closed
-                        }
-                      }
-                    }}
-                    className={`site-nav-link block rounded-full px-4 py-2 text-sm transition-colors duration-150 ${
-                      isCurrent
-                        ? 'bg-[var(--brand-navy)] font-semibold text-white shadow-[0_4px_12px_-6px_rgb(var(--brand-shadow-rgb)/0.45)]'
-                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]'
-                    }`}
+          <div ref={menuShellRef} className="site-menu-shell">
+            <div className="site-menu-bar">
+              {/* <span className="site-menu-eyebrow" aria-hidden="true">
+                Navigation
+              </span> */}
+              <button
+                ref={menuButtonRef}
+                type="button"
+                className="menu-button inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-[var(--brand-navy)]"
+                aria-expanded={isMenuOpen}
+                aria-controls={menuId}
+                aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+              >
+                <span className="menu-icon" aria-hidden="true">
+                  <span className="menu-icon-bar menu-icon-bar--top" />
+                  <span className="menu-icon-bar menu-icon-bar--mid" />
+                  <span className="menu-icon-bar menu-icon-bar--bot" />
+                </span>
+                <span className="menu-label-slot">
+                  <span className="menu-label-text menu-label-text--open" aria-hidden={isMenuOpen}>
+                    Menu
+                  </span>
+                  <span
+                    className="menu-label-text menu-label-text--close"
+                    aria-hidden={!isMenuOpen}
                   >
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                    Close
+                  </span>
+                </span>
+              </button>
+            </div>
+
+            <div ref={menuCollapseRef} className="site-menu-collapse">
+              <div className="site-menu-collapse-inner">
+                <ul ref={menuRef} id={menuId} className="site-menu space-y-1 sm:space-y-0">
+                  {links.map((item, idx) => {
+                    const isCurrent = isNavLinkActive(pathname, item.href);
+                    return (
+                      <li
+                        key={item.href}
+                        className="site-menu-item"
+                        style={{ '--menu-item-index': idx } as React.CSSProperties}
+                      >
+                        <Link
+                          href={item.href}
+                          aria-current={isCurrent ? 'page' : undefined}
+                          data-active={isCurrent ? 'true' : undefined}
+                          onClick={() => setIsMenuOpen(false)}
+                          className={`site-nav-link block rounded-full px-4 py-2 text-sm transition-colors duration-150 ${
+                            isCurrent
+                              ? 'bg-[var(--brand-navy)] font-semibold text-white shadow-[0_4px_12px_-6px_rgb(var(--brand-shadow-rgb)/0.45)]'
+                              : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]'
+                          }`}
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          </div>
         </nav>
       </div>
     </header>

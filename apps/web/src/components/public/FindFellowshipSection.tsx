@@ -168,9 +168,9 @@ export function FindFellowshipSection({
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Left Column: Editorial Launchpad + Semantic <search> Form */}
           <div className="lg:col-span-5">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--brand-amber)]">
+            {/* <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--brand-amber)]">
               Campus Directory
-            </p>
+            </p> */}
             <h2
               id={headingId}
               className="mt-3 font-serif text-3xl font-semibold tracking-tight text-[var(--brand-navy)] sm:text-4xl lg:text-[2.55rem] lg:leading-[1.12]"

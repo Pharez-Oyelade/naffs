@@ -19,12 +19,12 @@ const DEFAULT_WHO_WE_ARE_TABS: WhoWeAreTabItem[] = [
   {
     id: 'identity',
     label: 'Identity',
-    lead: 'A nationwide family of Foursquare students on campus.',
-    body: 'The National Fellowship of Foursquare Students (NaFFS) unites local campus chapters across Nigeria’s universities, polytechnics, and colleges, giving every student a trusted spiritual home for belonging, mentorship, and growth.',
+    lead: 'The National Fellowship of Foursquare Students',
+    body: 'National Fellowship of Foursquare Students (NaFFS) is the national umbrella body of all the Foursquare Student Fellowships (FSF) existing in tertiary institutions across Nigeria.',
     highlights: [
       {
         title: 'Nationwide Campus Presence',
-        detail: 'Connecting student chapters across all 36 states and the FCT.',
+        detail: 'Connecting student chapters across universities, polytechnics, and colleges.',
       },
       {
         title: 'Rooted in the Foursquare Gospel',
@@ -35,7 +35,7 @@ const DEFAULT_WHO_WE_ARE_TABS: WhoWeAreTabItem[] = [
   {
     id: 'mission',
     label: 'Mission',
-    lead: 'Reaching campuses, grounding believers, and raising servant leaders.',
+    lead: 'A four legged cardinal mission;',
     body: 'We exist to win students to Christ, disciple them through sound scripture and prayer, and equip them to carry their faith with integrity and excellence into the church, marketplace, and nation.',
     highlights: [
       {

@@ -169,7 +169,7 @@ export function StoriesSection({
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4">
                         <div className="text-xs text-stone-200/90">
                           <p className="font-semibold text-white">{story.storyteller}</p>
-                          <p className="mt-0.5 flex items-center gap-1 text-stone-300">
+                          <p className="mt-0.5 flex items-start sm:items-center gap-1 text-stone-300">
                             <MapPin
                               className="h-3 w-3 text-[var(--brand-amber-light)]"
                               aria-hidden="true"

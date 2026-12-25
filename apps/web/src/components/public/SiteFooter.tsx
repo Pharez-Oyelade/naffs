@@ -53,9 +53,7 @@ export function SiteFooter({ settings }: { settings: SiteSettingsInput }) {
           </p>
           {settings.contactEmail ? <p>Email: {settings.contactEmail}</p> : null}
           {settings.contactPhone ? <p>Phone: {settings.contactPhone}</p> : null}
-          {!settings.contactEmail && !settings.contactPhone ? (
-            <p>Configure official secretariat contacts in /admin/cms.</p>
-          ) : null}
+          {!settings.contactEmail && !settings.contactPhone ? <p>Contact us</p> : null}
         </div>
       </div>
 

@@ -290,7 +290,7 @@ export function UpcomingEventsSection({
                     />
                     <span>{companion.audienceLabel}</span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className="flex items-start sm:items-center gap-2">
                     <MapPin
                       className="h-3.5 w-3.5 shrink-0 text-[var(--brand-amber)]"
                       aria-hidden="true"

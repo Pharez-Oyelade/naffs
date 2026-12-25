@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Bell,
   BellOff,
   CalendarDays,
@@ -11,10 +12,12 @@ import {
   Pencil,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Square,
   Ticket,
+  Undo2,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -28,6 +31,7 @@ import {
   EventTypes,
   hasPermission,
   type AttendeeRole,
+  type CheckInAttendanceReport,
   type CloudinaryAsset,
   type EventStatus,
   type EventType,
@@ -756,7 +760,7 @@ function EventEditorModal({
 
 export default function AdminEventsPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'events' | 'registrations'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'registrations' | 'checkin'>('events');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<AdminEventItem | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -781,6 +785,8 @@ export default function AdminEventsPage() {
   const canPublish = hasPermission(roles, 'events:publish');
   const canVerifyPayments = hasPermission(roles, 'payments:verify_manual');
   const canExport = hasPermission(roles, 'registrations:export');
+  const canScanCheckIn = hasPermission(roles, 'checkin:scan');
+  const canOverrideCheckIn = hasPermission(roles, 'checkin:override');
 
   const eventsQuery = useQuery({
     queryKey: ['admin', 'events'],
@@ -789,6 +795,39 @@ export default function AdminEventsPage() {
 
   const events = useMemo(() => eventsQuery.data?.items ?? [], [eventsQuery.data]);
   const effectiveEventId = selectedEventId || events[0]?.id || '';
+
+  const attendanceQuery = useQuery({
+    queryKey: ['admin', 'checkin', effectiveEventId, 'report'],
+    enabled: activeTab === 'checkin' && canScanCheckIn && Boolean(effectiveEventId),
+    queryFn: () =>
+      apiFetch<CheckInAttendanceReport>(
+        `/checkin/events/${encodeURIComponent(effectiveEventId)}/report`,
+      ),
+  });
+
+  const resolveConflictMutation = useMutation({
+    mutationFn: (vars: { checkInId: string; action: 'dismiss_flag' | 'revoke_checkin' }) =>
+      apiFetch(`/checkin/${vars.checkInId}/resolve`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: vars.action }),
+      }),
+    onSuccess: (_res, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'checkin'] });
+      setFeedback({
+        tone: 'success',
+        text:
+          vars.action === 'revoke_checkin'
+            ? 'Check-in undone and ticket restored to active.'
+            : 'Conflict flag reviewed and cleared.',
+      });
+    },
+    onError: (err) => {
+      setFeedback({
+        tone: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Could not update check-in record.',
+      });
+    },
+  });
 
   const registrationsQuery = useQuery({
     queryKey: ['admin', 'events', effectiveEventId, 'registrations', statusFilter, roleFilter, searchTerm],
@@ -943,17 +982,29 @@ export default function AdminEventsPage() {
           </p>
         </div>
 
-        {canWrite ? (
-          <Button
-            onClick={() => {
-              setEditingEvent(null);
-              setEditorOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Create Event
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {canScanCheckIn ? (
+            <Link
+              href="/admin/check-in"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--brand-navy)] transition-colors hover:bg-[var(--surface-muted)]"
+            >
+              <QrCode className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+              <span>Open Gate Scanner PWA</span>
+            </Link>
+          ) : null}
+
+          {canWrite ? (
+            <Button
+              onClick={() => {
+                setEditingEvent(null);
+                setEditorOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Event
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {feedback ? (
@@ -1003,6 +1054,21 @@ export default function AdminEventsPage() {
           <Ticket className="h-4 w-4" aria-hidden="true" />
           Registrations &amp; Payment Verification
         </button>
+
+        {canScanCheckIn ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab('checkin')}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+              activeTab === 'checkin'
+                ? 'bg-[var(--brand-navy)] text-white'
+                : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
+            }`}
+          >
+            <QrCode className="h-4 w-4" aria-hidden="true" />
+            Check-In Attendance &amp; Conflicts
+          </button>
+        ) : null}
       </div>
 
       {/* TAB 1: EVENTS */}
@@ -1461,6 +1527,267 @@ export default function AdminEventsPage() {
               })}
             </div>
           )}
+        </div>
+      ) : null}
+
+      {/* TAB 3: CHECK-IN ATTENDANCE & CONFLICTS */}
+      {activeTab === 'checkin' && canScanCheckIn ? (
+        <div className="space-y-5">
+          <Card className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-[240px] flex-1">
+              <Label htmlFor="ci-event">Event</Label>
+              <select
+                id="ci-event"
+                value={effectiveEventId}
+                onChange={(e) => setSelectedEventId(e.target.value)}
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-500 bg-white px-3 text-sm text-[var(--text-primary)]"
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.shortCode} — {ev.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void attendanceQuery.refetch()}
+                className="min-h-11 px-3.5 text-xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Refresh Stats
+              </Button>
+              <Link
+                href="/admin/check-in"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-navy)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-navy-soft)]"
+              >
+                <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                Launch Gate Scanner
+              </Link>
+            </div>
+          </Card>
+
+          {attendanceQuery.isLoading ? (
+            <Card>
+              <p className="text-sm text-[var(--text-secondary)]">Loading attendance report…</p>
+            </Card>
+          ) : attendanceQuery.data ? (
+            <>
+              {/* Arrival Progress & Totals */}
+              <Card className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <div className="rounded-xl bg-[var(--surface-ivory)] p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Checked In (Used)
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-900">
+                      {attendanceQuery.data.summary.checkedInCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-ivory)] p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Total Active Passes
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[var(--brand-navy)]">
+                      {attendanceQuery.data.summary.totalTickets}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-ivory)] p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Not Yet Arrived
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[var(--text-primary)]">
+                      {attendanceQuery.data.summary.remainingCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[var(--surface-ivory)] p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Unresolved Conflicts
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-900">
+                      {attendanceQuery.data.summary.unresolvedConflictsCount}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Role Breakdown */}
+                <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3">
+                  {attendanceQuery.data.byRole.map((item) => {
+                    const pct =
+                      item.total > 0 ? Math.round((item.checkedIn / item.total) * 100) : 0;
+                    return (
+                      <div
+                        key={item.role}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-white p-3.5"
+                      >
+                        <div className="flex items-center justify-between text-xs font-bold text-[var(--brand-navy)]">
+                          <span>{ATTENDEE_ROLE_LABELS[item.role]}</span>
+                          <span className="tabular-nums">
+                            {item.checkedIn} / {item.total} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe4d7]">
+                          <div
+                            className="h-full rounded-full bg-[var(--brand-navy)]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              {/* Multi-Device Offline Conflicts Queue */}
+              {attendanceQuery.data.conflicts.length > 0 ? (
+                <Card className="space-y-3 border-amber-300 bg-amber-50/40">
+                  <div className="flex items-center gap-2 text-amber-950">
+                    <AlertTriangle className="h-5 w-5 text-amber-700" aria-hidden="true" />
+                    <CardTitle>
+                      Duplicate / Multi-Device Offline Conflicts (
+                      {attendanceQuery.data.conflicts.length})
+                    </CardTitle>
+                  </div>
+                  <CardDescription>
+                    Earliest scan won automatically. Review duplicate scans from separate gate
+                    phones and dismiss or undo if accidental.
+                  </CardDescription>
+
+                  <div className="space-y-3">
+                    {attendanceQuery.data.conflicts.map((c) => (
+                      <div
+                        key={c.checkInId}
+                        className="rounded-xl border border-amber-200 bg-white p-4 text-xs"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="text-sm font-bold text-[var(--brand-navy)]">
+                              <span className="font-mono">{c.ticketNumber}</span> · {c.fullName}
+                            </p>
+                            <p className="text-[var(--text-secondary)]">
+                              Canonical (earliest):{' '}
+                              <strong>{new Date(c.canonicalScannedAt).toLocaleString()}</strong> via{' '}
+                              <code>{c.canonicalDeviceId}</code> ({c.canonicalScannedBy})
+                            </p>
+                            {c.duplicateScans.map((d) => (
+                              <p key={d.clientScanId} className="text-amber-900">
+                                Duplicate attempt: {new Date(d.scannedAt).toLocaleString()} via{' '}
+                                <code>{d.deviceId}</code> ({d.method})
+                              </p>
+                            ))}
+                          </div>
+
+                          {canOverrideCheckIn ? (
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                variant="secondary"
+                                disabled={resolveConflictMutation.isPending}
+                                onClick={() =>
+                                  resolveConflictMutation.mutate({
+                                    checkInId: c.checkInId,
+                                    action: 'dismiss_flag',
+                                  })
+                                }
+                                className="min-h-9 px-3 py-1 text-xs"
+                              >
+                                Dismiss Flag
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                disabled={resolveConflictMutation.isPending}
+                                onClick={() =>
+                                  resolveConflictMutation.mutate({
+                                    checkInId: c.checkInId,
+                                    action: 'revoke_checkin',
+                                  })
+                                }
+                                className="min-h-9 px-3 py-1 text-xs text-red-800"
+                              >
+                                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Undo Check-In
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              ) : null}
+
+              {/* Recent Arrivals */}
+              <Card className="space-y-3">
+                <CardTitle>Recent Gate Check-Ins</CardTitle>
+                {attendanceQuery.data.recentCheckIns.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-[var(--text-secondary)]">
+                    No delegates checked in yet for this event. Open the Gate Scanner PWA to start
+                    scanning QR passes.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {attendanceQuery.data.recentCheckIns.map((row) => (
+                      <div
+                        key={row.checkInId}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold text-[var(--brand-navy)]">
+                              {row.ticketNumber}
+                            </span>
+                            <Badge tone="neutral">{ATTENDEE_ROLE_LABELS[row.attendeeRole]}</Badge>
+                            {row.conflictFlag ? <Badge tone="warning">Conflict</Badge> : null}
+                          </div>
+                          <p className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+                            {row.fullName}
+                          </p>
+                          <p className="text-[var(--text-secondary)]">
+                            {row.fellowshipName} · {row.stateName}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="text-right text-[var(--text-secondary)]">
+                            <p className="font-semibold text-[var(--text-primary)]">
+                              {new Date(row.scannedAt).toLocaleString()}
+                            </p>
+                            <p>
+                              {row.method} · <code>{row.deviceId}</code>
+                            </p>
+                          </div>
+
+                          {canOverrideCheckIn ? (
+                            <Button
+                              variant="secondary"
+                              disabled={resolveConflictMutation.isPending}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Undo check-in for ${row.fullName} (${row.ticketNumber}) and mark pass active again?`,
+                                  )
+                                ) {
+                                  resolveConflictMutation.mutate({
+                                    checkInId: row.checkInId,
+                                    action: 'revoke_checkin',
+                                  });
+                                }
+                              }}
+                              className="min-h-9 px-2.5 py-1 text-xs text-red-800"
+                            >
+                              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Undo
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </>
+          ) : null}
         </div>
       ) : null}
 

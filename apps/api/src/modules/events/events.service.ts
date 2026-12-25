@@ -1682,6 +1682,7 @@ export async function getPublicTicketPass(
       fellowshipName: ticket.fellowshipName,
       stateName: ticket.stateName,
       status: ticket.status,
+      usedAt: ticket.usedAt ?? null,
       issuedAt: ticket.issuedAt,
       event: {
         slug: event.slug,

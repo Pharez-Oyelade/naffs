@@ -14,11 +14,13 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
     "@naffs/shared": "workspace:*",
+    "@noble/ed25519": "^3.3.0",
     "@tanstack/react-query": "^5.108.6",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.5.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.88.0",
     "next": "^16.5.0",
     "react": "^19.3.1",

@@ -218,20 +218,142 @@ export const VerifyPaymentInputSchema = z.object({
   simulatedOutcome: z.enum(['success', 'failed']).optional(),
 });
 
-export const CheckInScanItemSchema = z.object({
-  clientScanId: z.string().min(1),
-  eventId: z.string().min(1),
-  session: z.string().trim().min(1).max(60).default('arrival'),
-  qrToken: z.string().optional(),
-  ticketNumber: z.string().optional(),
-  scannedAt: z.coerce.date(),
-  deviceId: z.string().min(1).max(100),
-  method: z.enum(['qr_online', 'qr_offline', 'manual']),
-});
+export const CheckInScanItemSchema = z
+  .object({
+    clientScanId: z.string().trim().min(6).max(80),
+    eventId: z.string().trim().min(1),
+    session: z.string().trim().min(1).max(60).default('arrival'),
+    qrToken: z.string().trim().max(512).optional(),
+    ticketNumber: z.string().trim().max(40).optional(),
+    scannedAt: z.coerce.date(),
+    deviceId: z.string().trim().min(1).max(100),
+    method: z.enum(['qr_online', 'qr_offline', 'manual']),
+  })
+  .refine((val) => Boolean(val.qrToken || val.ticketNumber), {
+    message: 'Either qrToken or ticketNumber is required for a check-in scan.',
+    path: ['ticketNumber'],
+  });
 
 export const CheckInSyncBatchSchema = z.object({
   scans: z.array(CheckInScanItemSchema).min(1).max(200),
 });
+
+export const ResolveCheckInConflictSchema = z.object({
+  action: z.enum(['dismiss_flag', 'revoke_checkin']),
+  note: z.string().trim().max(300).optional(),
+});
+
+export interface CheckInRosterTicket {
+  ticketId: string;
+  ticketNumber: string;
+  registrationCode: string;
+  fullName: string;
+  attendeeRole: AttendeeRole;
+  categoryId: string;
+  categoryName: string;
+  fellowshipName: string;
+  stateName: string;
+  status: 'active' | 'used' | 'revoked';
+  usedAt?: string | null;
+}
+
+export interface CheckInExistingRecord {
+  ticketNumber: string;
+  session: string;
+  scannedAt: string;
+  deviceId: string;
+  scannedByEmail: string;
+  conflictFlag: boolean;
+}
+
+export interface CheckInRosterPayload {
+  event: {
+    id: string;
+    slug: string;
+    shortCode: string;
+    eventShortCodeNormalized: string;
+    title: string;
+    validDateRange: string;
+    venue: string;
+    status: EventStatus;
+  };
+  crypto: {
+    keyId: string;
+    publicKeyB64Url: string;
+  };
+  tickets: CheckInRosterTicket[];
+  checkIns: CheckInExistingRecord[];
+  syncedAt: string;
+}
+
+export interface CheckInSyncResultItem {
+  clientScanId: string;
+  ticketNumber?: string;
+  outcome:
+    | 'synced'
+    | 'already_synced'
+    | 'conflict_resolved'
+    | 'duplicate_conflict'
+    | 'rejected';
+  reason?: string;
+  attendeeName?: string;
+  attendeeRole?: AttendeeRole;
+  fellowshipName?: string;
+  stateName?: string;
+  categoryName?: string;
+  canonicalScannedAt?: string;
+  canonicalDeviceId?: string;
+}
+
+export interface CheckInAttendanceReport {
+  event: {
+    id: string;
+    shortCode: string;
+    title: string;
+    validDateRange: string;
+    venue: string;
+  };
+  summary: {
+    totalTickets: number;
+    checkedInCount: number;
+    remainingCount: number;
+    revokedCount: number;
+    unresolvedConflictsCount: number;
+  };
+  byRole: Array<{ role: AttendeeRole; total: number; checkedIn: number }>;
+  byCategory: Array<{ categoryName: string; total: number; checkedIn: number }>;
+  conflicts: Array<{
+    checkInId: string;
+    ticketNumber: string;
+    fullName: string;
+    attendeeRole: AttendeeRole;
+    fellowshipName: string;
+    canonicalScannedAt: string;
+    canonicalDeviceId: string;
+    canonicalScannedBy: string;
+    duplicateScans: Array<{
+      clientScanId: string;
+      scannedAt: string;
+      deviceId: string;
+      scannedByEmail: string;
+      method: string;
+    }>;
+  }>;
+  recentCheckIns: Array<{
+    checkInId: string;
+    ticketNumber: string;
+    fullName: string;
+    attendeeRole: AttendeeRole;
+    categoryName: string;
+    fellowshipName: string;
+    stateName: string;
+    scannedAt: string;
+    deviceId: string;
+    scannedByEmail: string;
+    method: string;
+    conflictFlag: boolean;
+  }>;
+}
 
 export type EventInput = z.infer<typeof EventInputSchema>;
 export type UpdateEventInput = z.infer<typeof UpdateEventInputSchema>;
@@ -244,3 +366,5 @@ export type CreateRegistrationInput = z.infer<typeof CreateRegistrationInputSche
 export type SubmitManualPaymentProof = z.infer<typeof SubmitManualPaymentProofSchema>;
 export type VerifyPaymentInput = z.infer<typeof VerifyPaymentInputSchema>;
 export type CheckInScanItem = z.infer<typeof CheckInScanItemSchema>;
+export type CheckInSyncBatchInput = z.infer<typeof CheckInSyncBatchSchema>;
+export type ResolveCheckInConflictInput = z.infer<typeof ResolveCheckInConflictSchema>;

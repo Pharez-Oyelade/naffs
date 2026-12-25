@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, CalendarDays, MapPin, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, MapPin, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef } from 'react';
 import type { PublicEventItem } from '@/lib/publicApi';

@@ -16,6 +16,7 @@ export interface TicketPassDto {
   fellowshipName: string;
   stateName: string;
   status: string;
+  usedAt?: string | null;
   issuedAt: string;
   event: {
     slug: string;
@@ -111,9 +112,20 @@ export function EventTicketPass({
                 </p>
               </div>
 
-              <span className="inline-flex items-center rounded-full bg-[var(--brand-navy)] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--brand-amber-light)]">
-                {ATTENDEE_ROLE_LABELS[ticket.attendeeRole]}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-full bg-[var(--brand-navy)] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--brand-amber-light)]">
+                  {ATTENDEE_ROLE_LABELS[ticket.attendeeRole]}
+                </span>
+                {ticket.status === 'used' ? (
+                  <span className="inline-flex items-center rounded-full border border-amber-400 bg-amber-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.1em] text-amber-950">
+                    Checked In · Used
+                  </span>
+                ) : ticket.status === 'revoked' ? (
+                  <span className="inline-flex items-center rounded-full border border-red-400 bg-red-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.1em] text-red-900">
+                    Revoked
+                  </span>
+                ) : null}
+              </div>
             </div>
 
             <dl className="space-y-4">

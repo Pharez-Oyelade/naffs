@@ -1,7 +1,12 @@
+import { generateKeyPairSync, sign as nodeCryptoSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { QR_TOKEN_PREFIX } from '@naffs/shared';
+import {
+  encodeQrPayload,
+  formatSignedQrToken,
+  QR_TOKEN_PREFIX,
+} from '@naffs/shared';
 import {
   buildInstitutionSearchIndex,
   filterIndexedInstitutions,
@@ -14,6 +19,7 @@ import {
   formatPlainDateDisplay,
   plainDateToUtcIso,
 } from '../src/components/ui/calendar.js';
+import { verifyQrTokenOffline } from '../src/lib/checkin/verifyQrOffline.js';
 import type { PublicInstitutionOption } from '../src/lib/publicApi.js';
 import { cn } from '../src/lib/utils.js';
 
@@ -74,7 +80,53 @@ describe('Web workspace checks', () => {
     expect(manifest.id).toBe('/admin/check-in');
     expect(manifest.start_url).toBe('/admin/check-in');
     expect(manifest.display).toBe('standalone');
+    expect(manifest.theme_color).toBe('#36070c');
     expect(QR_TOKEN_PREFIX).toBe('NAFFS1');
+  });
+
+  it('verifies Ed25519 NAFFS1 QR tokens offline and rejects tampered or wrong-event passes', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519', {
+      publicKeyEncoding: { type: 'spki', format: 'der' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'der' },
+    });
+    const publicKeyB64Url = Buffer.from(publicKey).toString('base64url');
+    const { payloadB64Url, signingMessage } = encodeQrPayload({
+      e: 'LS2026',
+      t: 'STUD-4821',
+      c: 'student-pass',
+      k: 'naffs-k1',
+      i: 1760000000,
+    });
+    const sig = nodeCryptoSign(null, Buffer.from(signingMessage, 'utf8'), {
+      key: privateKey,
+      format: 'der',
+      type: 'pkcs8',
+    });
+    const token = formatSignedQrToken(payloadB64Url, sig);
+
+    const ok = await verifyQrTokenOffline(token, {
+      keyId: 'naffs-k1',
+      publicKeyB64Url,
+      expectedEventShortCodeNormalized: 'LS2026',
+    });
+    expect(ok.valid).toBe(true);
+
+    const wrongEvent = await verifyQrTokenOffline(token, {
+      keyId: 'naffs-k1',
+      publicKeyB64Url,
+      expectedEventShortCodeNormalized: 'GSC2026',
+    });
+    expect(wrongEvent.valid).toBe(false);
+    if (!wrongEvent.valid) expect(wrongEvent.code).toBe('WRONG_EVENT');
+
+    const tampered = `${token.slice(0, -4)}AAAA`;
+    const bad = await verifyQrTokenOffline(tampered, {
+      keyId: 'naffs-k1',
+      publicKeyB64Url,
+      expectedEventShortCodeNormalized: 'LS2026',
+    });
+    expect(bad.valid).toBe(false);
+    if (!bad.valid) expect(bad.code).toBe('INVALID_SIGNATURE');
   });
 
   it('filters institutions by selected state and surfaces cross-state fallback matches when typing', () => {

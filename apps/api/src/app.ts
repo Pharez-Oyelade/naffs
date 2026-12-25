@@ -10,6 +10,7 @@ import {
 } from './middleware/security.js';
 import { createAuditRouter } from './modules/audit/audit.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createCheckInRouter } from './modules/checkin/checkin.routes.js';
 import { createAdminCmsRouter, createPublicCmsRouter } from './modules/cms/cms.routes.js';
 import {
   createAdminEventsRouter,
@@ -86,6 +87,7 @@ export function createApp(deps: AppDependencies = {}): {
   app.use('/api/v1/admin/cms', createAdminCmsRouter());
   app.use('/api/v1/admin/hero', createAdminHeroRouter());
   app.use('/api/v1/admin/events', createAdminEventsRouter({ env, signer, emailProvider }));
+  app.use('/api/v1/checkin', createCheckInRouter({ signer }));
   app.use('/api/v1/admin/media', createAdminMediaUploadRouter({ env }));
   app.use('/api/v1/admin/audit-logs', createAuditRouter());
 

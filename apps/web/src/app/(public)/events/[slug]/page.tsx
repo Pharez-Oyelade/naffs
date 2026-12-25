@@ -143,10 +143,7 @@ export default async function PublicEventDetailPage({
                 {event.accommodationInfo ? (
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
                     <h2 className="flex items-center gap-2 text-base font-bold text-[var(--brand-navy)]">
-                      <Building2
-                        className="h-4 w-4 text-[var(--brand-amber)]"
-                        aria-hidden="true"
-                      />
+                      <Building2 className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
                       Accommodation
                     </h2>
                     <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">
@@ -306,10 +303,10 @@ export default async function PublicEventDetailPage({
               <div className="border-t border-[var(--border-subtle)] pt-4">
                 <Link
                   href="/events/ticket"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-4 py-2.5 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+                  className="inline-flex w-full items-start md:items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] px-4 py-2.5 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
                 >
                   <Ticket className="h-3.5 w-3.5 text-[var(--brand-amber)]" aria-hidden="true" />
-                  <span>Already registered? Retrieve your ticket pass</span>
+                  <span>Already registered? Retrieve your ticket</span>
                 </Link>
               </div>
             </div>

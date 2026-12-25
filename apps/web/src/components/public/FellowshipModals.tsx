@@ -127,7 +127,10 @@ export function ConnectionRequestModal({
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--brand-amber)]">
                 Connect With Campus Leaders
               </p>
-              <h2 id={titleId} className="mt-1 font-serif text-xl font-semibold text-[var(--brand-navy)]">
+              <h2
+                id={titleId}
+                className="mt-1 font-serif text-xl font-semibold text-[var(--brand-navy)]"
+              >
                 {target.institutionName}
               </h2>
               {target.campusName || target.stateName ? (
@@ -153,9 +156,9 @@ export function ConnectionRequestModal({
                 <span>Connection request sent!</span>
               </div>
               <p className="text-xs leading-relaxed">
-                A fellowship coordinator for <strong>{target.institutionName}</strong> will reach out
-                to you via <strong>{contact}</strong>. For your privacy, this inquiry auto-deletes
-                after 90 days.
+                A fellowship coordinator for <strong>{target.institutionName}</strong> will reach
+                out to you via <strong>{contact}</strong>. For your privacy, this inquiry
+                auto-deletes after 90 days.
               </p>
               <button
                 type="button"
@@ -190,7 +193,10 @@ export function ConnectionRequestModal({
               </div>
 
               <div>
-                <label htmlFor="cr-name" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="cr-name"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Your Full Name *
                 </label>
                 <input
@@ -208,7 +214,10 @@ export function ConnectionRequestModal({
               </div>
 
               <div>
-                <label htmlFor="cr-contact" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="cr-contact"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   WhatsApp Number, Phone, or Email *
                 </label>
                 <input
@@ -225,7 +234,10 @@ export function ConnectionRequestModal({
               </div>
 
               <div>
-                <label htmlFor="cr-msg" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="cr-msg"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Short Note (optional)
                 </label>
                 <textarea
@@ -239,10 +251,10 @@ export function ConnectionRequestModal({
                 />
               </div>
 
-              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              {/* <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 Your contact details are shared only with verified fellowship leaders and
                 automatically purged after 90 days (NDPA 2023).
-              </p>
+              </p> */}
 
               <button
                 type="submit"
@@ -359,7 +371,10 @@ export function MissingCampusModal({
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--brand-amber)]">
               Grow the Nationwide Directory
             </p>
-            <h2 id={titleId} className="mt-1 font-serif text-xl font-semibold text-[var(--brand-navy)]">
+            <h2
+              id={titleId}
+              className="mt-1 font-serif text-xl font-semibold text-[var(--brand-navy)]"
+            >
               Submit a Missing Campus Fellowship
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -422,7 +437,10 @@ export function MissingCampusModal({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="mc-state" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-state"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   State *
                 </label>
                 <select
@@ -442,7 +460,10 @@ export function MissingCampusModal({
               </div>
 
               <div>
-                <label htmlFor="mc-type" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-type"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Institution Type *
                 </label>
                 <select
@@ -460,7 +481,10 @@ export function MissingCampusModal({
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="mc-inst" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-inst"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Institution Name *
                 </label>
                 <input
@@ -477,7 +501,10 @@ export function MissingCampusModal({
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="mc-campus" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-campus"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Campus Name (optional)
                 </label>
                 <input
@@ -492,7 +519,10 @@ export function MissingCampusModal({
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="mc-meeting" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-meeting"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Meeting Days, Time &amp; Venue (optional)
                 </label>
                 <textarea
@@ -507,7 +537,10 @@ export function MissingCampusModal({
               </div>
 
               <div>
-                <label htmlFor="mc-cname" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-cname"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Your Name *
                 </label>
                 <input
@@ -524,7 +557,10 @@ export function MissingCampusModal({
               </div>
 
               <div>
-                <label htmlFor="mc-cchan" className="block text-sm font-semibold text-[var(--brand-navy)]">
+                <label
+                  htmlFor="mc-cchan"
+                  className="block text-sm font-semibold text-[var(--brand-navy)]"
+                >
                   Phone, WhatsApp, or Email *
                 </label>
                 <input

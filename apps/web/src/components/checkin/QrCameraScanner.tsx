@@ -125,13 +125,12 @@ export function QrCameraScanner({ paused, onScan }: QrCameraScannerProps) {
     let cancelled = false;
     let timerId: number | undefined;
     let detector: BarcodeDetectorLike | null = null;
-    let jsQrFn: ((data: Uint8ClampedArray, w: number, h: number) => { data: string } | null) | null =
-      null;
+    let jsQrFn:
+      ((data: Uint8ClampedArray, w: number, h: number) => { data: string } | null) | null = null;
 
     async function initAndLoop() {
-      const GlobalDetector = (
-        window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
-      ).BarcodeDetector;
+      const GlobalDetector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor })
+        .BarcodeDetector;
 
       if (GlobalDetector) {
         try {
@@ -276,8 +275,7 @@ export function QrCameraScanner({ paused, onScan }: QrCameraScannerProps) {
                       : 'Ready to Scan QR Passes'}
                 </p>
                 <p className="text-xs leading-relaxed text-stone-300">
-                  {cameraError ??
-                    'Tap Start Camera below to scan Ed25519 QR codes offline in under 100ms.'}
+                  {cameraError ?? 'Tap Start Camera below to scan QR codes.'}
                 </p>
               </div>
               <button

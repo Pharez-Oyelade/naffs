@@ -179,6 +179,8 @@ dialog::backdrop {
 }
 
 .site-header .brand-link {
+  position: relative;
+  z-index: 1;
   border: 1px solid transparent;
 }
 
@@ -256,6 +258,7 @@ dialog::backdrop {
 
 .site-header .site-nav {
   position: relative;
+  z-index: 20;
   block-size: 2.75rem;
   min-inline-size: 6.25rem;
   justify-content: flex-end;
@@ -1125,9 +1128,20 @@ dialog::backdrop {
   backdrop-filter: blur(6px);
 }
 
-.naffs-final-cta :where(a:any-link, button):focus-visible {
+.naffs-final-cta :where(a:any-link, button):focus-visible,
+.naffs-dark-band :where(a:any-link, button):focus-visible {
   outline: 3px solid var(--brand-amber-light);
   outline-offset: 3px;
+}
+
+.about-photo-img {
+  transition: scale 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .about-photo-frame:hover .about-photo-img {
+    scale: 1.03;
+  }
 }
 
 /* Story Reader sticky photo-curtain scroll: decorative GPU-composited recede enhancement */

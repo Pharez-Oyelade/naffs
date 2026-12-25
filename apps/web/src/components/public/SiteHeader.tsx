@@ -14,7 +14,7 @@ function NaFFSEmblem() {
       width={162}
       height={193}
       priority
-      className="brand-emblem relative z-10 h-8 w-auto shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(54,7,12,0.18)] sm:h-9"
+      className="brand-emblem relative z-[1] h-8 w-auto shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(54,7,12,0.18)] sm:h-9"
     />
   );
 }

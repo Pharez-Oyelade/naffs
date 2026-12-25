@@ -3,13 +3,19 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { NAFFS_ABOUT_CONTENT } from '@/lib/aboutContent';
 
 export interface WhoWeAreTabItem {
-  id: 'identity' | 'mission' | 'vision-values';
+  id: 'identity' | 'vision' | 'mission';
   label: string;
   lead: string;
   body?: string;
-  highlights: Array<{
+  orderedPoints?: ReadonlyArray<{
+    number: string;
+    title: string;
+    detail: string;
+  }>;
+  highlights?: ReadonlyArray<{
     title: string;
     detail: string;
   }>;
@@ -20,56 +26,44 @@ const DEFAULT_WHO_WE_ARE_TABS: WhoWeAreTabItem[] = [
     id: 'identity',
     label: 'Identity',
     lead: 'The National Fellowship of Foursquare Students',
-    body: 'National Fellowship of Foursquare Students (NaFFS) is the national umbrella body of all the Foursquare Student Fellowships (FSF) existing in tertiary institutions across Nigeria.',
+    body: NAFFS_ABOUT_CONTENT.whoWeAreSummary,
     highlights: [
       {
-        title: 'Nationwide Campus Presence',
-        detail: 'Connecting student chapters across universities, polytechnics, and colleges.',
+        title: `Established ${NAFFS_ABOUT_CONTENT.establishedYear}`,
+        detail: 'Coordinating Foursquare Students’ Fellowships nationwide and holding Congress annually.',
       },
       {
-        title: 'Rooted in the Foursquare Gospel',
-        detail: 'Centered on Jesus Christ. Saviour, Baptizer, Healer, and Coming King.',
+        title: 'Corporate Slogan / Motto',
+        detail: NAFFS_ABOUT_CONTENT.motto.statement,
+      },
+    ],
+  },
+  {
+    id: 'vision',
+    label: 'Vision',
+    lead: NAFFS_ABOUT_CONTENT.vision.heading,
+    body: NAFFS_ABOUT_CONTENT.vision.statement,
+    highlights: [
+      {
+        title: 'Spiritually Vibrant',
+        detail: 'Raising totally committed, Christ-like youths to build the future of the church today.',
+      },
+      {
+        title: 'Academically Sound',
+        detail: 'Thorough-bred students across post-secondary and tertiary institutions in Nigeria.',
       },
     ],
   },
   {
     id: 'mission',
     label: 'Mission',
-    lead: 'A four legged cardinal mission;',
-    body: 'We exist to win students to Christ, disciple them through sound scripture and prayer, and equip them to carry their faith with integrity and excellence into the church, marketplace, and nation.',
-    highlights: [
-      {
-        title: 'Discipleship & Fellowship',
-        detail: 'Weekly Bible study, prayer gatherings, and freshers’ welcome care.',
-      },
-      {
-        title: 'Leadership Formation',
-        detail: 'Hands-on training that prepares student leaders for lifelong service.',
-      },
-    ],
-  },
-  {
-    id: 'vision-values',
-    label: 'Vision & Values',
-    lead: 'Raising Christ-centered graduates who transform every sphere.',
-    highlights: [
-      {
-        title: 'Word & Prayer',
-        detail: 'Anchored in sound scripture and dependent on the Holy Spirit.',
-      },
-      {
-        title: 'Authentic Family',
-        detail: 'Welcoming every student into warm, accountable community.',
-      },
-      {
-        title: 'Servant Leadership',
-        detail: 'Leading with humility, stewardship, and moral courage.',
-      },
-      {
-        title: 'Excellence & Impact',
-        detail: 'Honouring God through diligent scholarship and campus service.',
-      },
-    ],
+    lead: NAFFS_ABOUT_CONTENT.mission.heading,
+    body: NAFFS_ABOUT_CONTENT.mission.intro,
+    orderedPoints: NAFFS_ABOUT_CONTENT.mission.pillars.map((pillar) => ({
+      number: pillar.number,
+      title: pillar.title,
+      detail: pillar.statement,
+    })),
   },
 ];
 
@@ -162,14 +156,18 @@ export function WhoWeAreSection({ tabs = DEFAULT_WHO_WE_ARE_TABS }: { tabs?: Who
             </p>
             <h2
               id="who-we-are-heading"
-              className="mt-3 font-serif text-[clamp(1.65rem,2.65vw,2.25rem)] font-semibold leading-[1.18] tracking-[-0.02em] text-[var(--brand-navy)] text-balance"
+              className="mt-3 font-serif text-[clamp(1.65rem,1.15rem+1.4vw,2.25rem)] font-semibold leading-[1.18] tracking-[-0.02em] text-[var(--brand-navy)] text-balance"
             >
               “For the perfecting of the saints, the work of the ministry, and the edifying of the
               body of Christ.”
             </h2>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-              The national student arm of the Foursquare Gospel Church in Nigeria, discipling young
-              believers across tertiary institutions for purposeful living and service.
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-[var(--text-secondary)] text-pretty sm:text-base">
+              The national umbrella body coordinating Foursquare Students’ Fellowships across
+              post-secondary and tertiary institutions in Nigeria since 1994.
+            </p>
+            <p className="mt-4 inline-flex items-center gap-2 border-l-2 border-[var(--brand-amber-bright)] pl-3 text-xs font-semibold tracking-wide text-[var(--brand-navy)] sm:text-sm">
+              <span className="uppercase tracking-[0.12em] text-[var(--brand-amber)]">Motto:</span>
+              <span>{NAFFS_ABOUT_CONTENT.motto.statement}</span>
             </p>
           </div>
 
@@ -178,7 +176,7 @@ export function WhoWeAreSection({ tabs = DEFAULT_WHO_WE_ARE_TABS }: { tabs?: Who
             {/* Single-row accessible tablist */}
             <div
               role="tablist"
-              aria-label="About NaFFS: Identity, Mission, Vision and Values"
+              aria-label="About NaFFS: Identity, Vision, and Mission"
               className="who-tablist flex overflow-x-auto border-b border-slate-200/90 px-4 sm:px-7"
             >
               {tabs.map((tab, idx) => {
@@ -229,24 +227,47 @@ export function WhoWeAreSection({ tabs = DEFAULT_WHO_WE_ARE_TABS }: { tabs?: Who
                           {tab.lead}
                         </h3>
                         {tab.body ? (
-                          <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
+                          <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)] text-pretty sm:text-[15px]">
                             {tab.body}
                           </p>
                         ) : null}
                       </div>
 
-                      <dl className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
-                        {tab.highlights.map((item) => (
-                          <div key={item.title}>
-                            <dt className="text-xs font-bold tracking-wide text-[var(--brand-navy)]">
-                              {item.title}
-                            </dt>
-                            <dd className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-[13px]">
-                              {item.detail}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
+                      {tab.orderedPoints && tab.orderedPoints.length > 0 ? (
+                        <ol
+                          role="list"
+                          className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2"
+                        >
+                          {tab.orderedPoints.map((point) => (
+                            <li key={point.number} className="space-y-1">
+                              <p className="flex items-center gap-2 text-xs font-bold tracking-wide text-[var(--brand-navy)]">
+                                <span className="font-mono text-[11px] font-semibold text-[var(--brand-amber)]">
+                                  {point.number}
+                                </span>
+                                <span>{point.title}</span>
+                              </p>
+                              <p className="text-xs leading-relaxed text-[var(--text-secondary)] text-pretty sm:text-[13px]">
+                                {point.detail}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : null}
+
+                      {tab.highlights && tab.highlights.length > 0 ? (
+                        <dl className="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
+                          {tab.highlights.map((item) => (
+                            <div key={item.title}>
+                              <dt className="text-xs font-bold tracking-wide text-[var(--brand-navy)]">
+                                {item.title}
+                              </dt>
+                              <dd className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)] text-pretty sm:text-[13px]">
+                                {item.detail}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ) : null}
                     </div>
                   </div>
                 );

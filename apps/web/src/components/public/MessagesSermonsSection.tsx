@@ -84,6 +84,7 @@ export function MessagesSermonsSection({
               src={featured.coverImage.src}
               alt={featured.coverImage.alt}
               fill
+              unoptimized={featured.coverImage.src.startsWith('/api/')}
               sizes="(max-width: 1023px) 100vw, 1240px"
               style={{ objectPosition: featured.coverImage.objectPosition }}
               className="sermon-cover-img h-full w-full object-cover"
@@ -131,10 +132,10 @@ export function MessagesSermonsSection({
 
             <footer className="flex flex-wrap items-center justify-between gap-4 pt-1">
               <Link
-                href={`/media#${featured.slug}`}
+                href={featured.isPlaceholder ? '/media' : `/media/sermons/${encodeURIComponent(featured.slug)}`}
                 className="naffs-interactive-btn group/cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand-amber-bright)] px-6 py-3 text-sm font-bold text-[var(--brand-navy)] hover:bg-[var(--brand-amber-light)]"
               >
-                <span>View Message Details</span>
+                <span>{featured.audioUrl ? 'Listen & View Notes' : 'View Message Details'}</span>
                 <ArrowRight
                   className="h-4 w-4 transition-transform duration-200 group-hover/cta:translate-x-0.5"
                   aria-hidden="true"
@@ -194,12 +195,16 @@ export function MessagesSermonsSection({
                   key={item.id}
                   className="sermon-card group flex w-[80vw] max-w-[300px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-white/12 bg-white/[0.045] transition-colors hover:border-[var(--brand-amber-light)]/45 hover:bg-white/[0.08] sm:w-[308px] lg:w-[320px]"
                 >
-                  <Link href={`/media#${item.slug}`} className="flex h-full flex-col">
+                  <Link
+                    href={item.isPlaceholder ? '/media' : `/media/sermons/${encodeURIComponent(item.slug)}`}
+                    className="flex h-full flex-col"
+                  >
                     <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/40">
                       <Image
                         src={item.coverImage.src}
                         alt={item.coverImage.alt}
                         fill
+                        unoptimized={item.coverImage.src.startsWith('/api/')}
                         sizes="(max-width: 639px) 80vw, 320px"
                         style={{ objectPosition: item.coverImage.objectPosition }}
                         className="sermon-cover-img object-cover"

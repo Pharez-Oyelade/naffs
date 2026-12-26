@@ -4,6 +4,11 @@ const apiInternalUrl = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000';
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@naffs/shared'],
+  experimental: {
+    // Allow proxying standardized MP3 audio uploads (up to 80MB) to local Express API in dev
+    proxyClientMaxBodySize: '100mb',
+    proxyTimeout: 120_000,
+  },
   images: {
     remotePatterns: [
       {

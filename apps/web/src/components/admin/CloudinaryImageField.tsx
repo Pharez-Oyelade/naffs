@@ -59,45 +59,96 @@ export function CloudinaryImageField({
     setUploadError(null);
     setUploading(true);
     try {
-      const signed = await apiFetch<SignedUploadResponse>('/admin/media/sign-upload', {
-        method: 'POST',
-        body: JSON.stringify({ folder }),
+      let publicId = '';
+      let width = 1200;
+      let height = 675;
+
+      // Read natural dimensions locally as a reliable fallback
+      const localDims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new window.Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ w: img.naturalWidth || 1200, h: img.naturalHeight || 675 });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve({ w: 1200, h: 675 });
+        };
+        img.src = objectUrl;
       });
+      width = localDims.w;
+      height = localDims.h;
 
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('api_key', signed.apiKey);
-      formData.append('timestamp', String(signed.timestamp));
-      formData.append('folder', signed.folder);
-      formData.append('signature', signed.signature);
-      if (signed.publicId) {
-        formData.append('public_id', signed.publicId);
+      try {
+        const signed = await apiFetch<SignedUploadResponse>('/admin/media/sign-upload', {
+          method: 'POST',
+          body: JSON.stringify({ folder }),
+        });
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('api_key', signed.apiKey);
+        formData.append('timestamp', String(signed.timestamp));
+        formData.append('folder', signed.folder);
+        formData.append('signature', signed.signature);
+        if (signed.publicId) {
+          formData.append('public_id', signed.publicId);
+        }
+
+        const uploadRes = await fetch(signed.uploadUrl, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!uploadRes.ok) {
+          throw new Error('Cloudinary upload failed');
+        }
+
+        const uploaded = (await uploadRes.json()) as {
+          public_id: string;
+          width: number;
+          height: number;
+        };
+        publicId = uploaded.public_id;
+        width = uploaded.width || width;
+        height = uploaded.height || height;
+      } catch (signErr) {
+        // Automatic local dev disk fallback when Cloudinary credentials are not configured yet
+        if (signErr instanceof ApiClientError && signErr.code === 'CLOUDINARY_NOT_CONFIGURED') {
+          const localRes = await fetch(
+            `/api/v1/admin/media/local-image?folder=${encodeURIComponent(folder)}`,
+            {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Content-Type': file.type || 'application/octet-stream',
+              },
+              body: file,
+            },
+          );
+          if (!localRes.ok) {
+            const payload = (await localRes.json().catch(() => null)) as {
+              message?: string;
+            } | null;
+            throw new Error(payload?.message ?? 'Local image upload failed');
+          }
+          const localUploaded = (await localRes.json()) as { publicId: string };
+          publicId = localUploaded.publicId;
+        } else {
+          throw signErr;
+        }
       }
-
-      const uploadRes = await fetch(signed.uploadUrl, {
-        method: 'POST',
-        body: formData,
-      });
-      if (!uploadRes.ok) {
-        throw new Error('Image upload failed');
-      }
-
-      const uploaded = (await uploadRes.json()) as {
-        public_id: string;
-        width: number;
-        height: number;
-      };
 
       onChange({
-        publicId: uploaded.public_id,
-        width: uploaded.width || 1200,
-        height: uploaded.height || 675,
+        publicId,
+        width,
+        height,
         altText: value?.altText || file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '),
         caption: value?.caption,
       });
     } catch (err) {
       setUploadError(
-        err instanceof ApiClientError
+        err instanceof Error
           ? `${err.message} (You can still enter an image URL manually below.)`
           : 'Upload failed. You can still enter an image URL manually below.',
       );

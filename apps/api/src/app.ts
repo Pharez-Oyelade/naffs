@@ -19,7 +19,11 @@ import {
 } from './modules/events/events.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAdminHeroRouter, createPublicHeroRouter } from './modules/hero/hero.routes.js';
-import { createAdminMediaUploadRouter } from './modules/media/media.upload.routes.js';
+import { createAdminMediaRouter, createPublicMediaRouter } from './modules/media/media.routes.js';
+import {
+  createAudioStorageProvider,
+  type IAudioStorageProvider,
+} from './modules/media/storage/audioStorage.provider.js';
 import { createAdminOrgsRouter, createPublicOrgsRouter } from './modules/orgs/orgs.routes.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
 import { createEd25519Signer, type Ed25519Signer } from './services/crypto/ed25519.js';
@@ -32,6 +36,7 @@ export interface AppDependencies {
   env?: AppEnv;
   signer?: Ed25519Signer;
   emailProvider?: IEmailProvider;
+  storageProvider?: IAudioStorageProvider;
 }
 
 export function createApp(deps: AppDependencies = {}): {
@@ -39,6 +44,7 @@ export function createApp(deps: AppDependencies = {}): {
   env: AppEnv;
   signer: Ed25519Signer;
   emailProvider: IEmailProvider;
+  storageProvider: IAudioStorageProvider;
 } {
   const env = deps.env ?? loadEnv();
   const signer =
@@ -49,6 +55,7 @@ export function createApp(deps: AppDependencies = {}): {
       publicKeyB64Url: env.ED25519_PUBLIC_KEY,
     });
   const emailProvider = deps.emailProvider ?? new ConsolePreviewEmailProvider();
+  const storageProvider = deps.storageProvider ?? createAudioStorageProvider(env);
 
   const app = express();
   app.set('trust proxy', 1);
@@ -79,6 +86,7 @@ export function createApp(deps: AppDependencies = {}): {
   app.use('/api/v1/public', createPublicCmsRouter());
   app.use('/api/v1/public', createPublicHeroRouter());
   app.use('/api/v1/public', createPublicEventsRouter({ env, signer, emailProvider }));
+  app.use('/api/v1/public', createPublicMediaRouter({ env, storageProvider }));
   app.use('/api/v1/webhooks', createPaystackWebhookRouter({ env, signer, emailProvider }));
 
   // Protected Admin API routes
@@ -88,11 +96,11 @@ export function createApp(deps: AppDependencies = {}): {
   app.use('/api/v1/admin/hero', createAdminHeroRouter());
   app.use('/api/v1/admin/events', createAdminEventsRouter({ env, signer, emailProvider }));
   app.use('/api/v1/checkin', createCheckInRouter({ signer }));
-  app.use('/api/v1/admin/media', createAdminMediaUploadRouter({ env }));
+  app.use('/api/v1/admin/media', createAdminMediaRouter({ env, storageProvider }));
   app.use('/api/v1/admin/audit-logs', createAuditRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, env, signer, emailProvider };
+  return { app, env, signer, emailProvider, storageProvider };
 }

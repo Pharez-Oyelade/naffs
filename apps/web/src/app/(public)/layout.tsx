@@ -7,7 +7,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   const settings = await getPublicSiteSettings();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-ivory)]">
+    <div className="flex min-h-dvh flex-col bg-[var(--surface-ivory)]">
       <SiteHeader settings={settings} />
       <main id="main-content" className="w-full flex-1 overflow-x-clip">
         {children}

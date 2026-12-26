@@ -125,6 +125,8 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   );
   const isScrolled = scrollMode !== 'top';
   const isBrandCompact = scrollMode === 'scrolled-compact';
+  const isOverDarkHero = Boolean(pathname === '/media' || pathname?.startsWith('/media/'));
+  const useLightBrand = isOverDarkHero && !isScrolled;
 
   // Keep inert attribute synced on mobile menu panel so hidden links are unreachable by keyboard
   useEffect(() => {
@@ -220,7 +222,7 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
   const withEvents = rawLinks.some((l) => l.href === '/events')
     ? rawLinks
     : [rawLinks[0], { label: 'Events', href: '/events' }, ...rawLinks.slice(1)];
-  const links = withEvents.some((l) => l.href === '/fellowships')
+  const withFellowships = withEvents.some((l) => l.href === '/fellowships')
     ? withEvents
     : [
         withEvents[0],
@@ -228,11 +230,19 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
         { label: 'Fellowships', href: '/fellowships' },
         ...withEvents.slice(2),
       ];
+  const links = withFellowships.some((l) => l.href === '/media')
+    ? withFellowships
+    : [
+        ...withFellowships.slice(0, 3),
+        { label: 'Media', href: '/media' },
+        ...withFellowships.slice(3),
+      ];
 
   return (
     <header
       ref={headerRef}
       data-scrolled={isScrolled ? 'true' : undefined}
+      data-over-dark={isOverDarkHero ? 'true' : undefined}
       data-brand-compact={isBrandCompact ? 'true' : undefined}
       data-menu-open={isMenuOpen ? 'true' : undefined}
       className="site-header pointer-events-none fixed inset-x-0 top-0 z-40"
@@ -247,12 +257,14 @@ export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
           href="/"
           aria-label={`${settings.shortName} — ${settings.organizationName}`}
           onClick={() => setIsMenuOpen(false)}
-          className="brand-link pointer-events-auto group inline-flex items-center rounded-full py-1.5 pl-3 pr-4 text-[var(--brand-navy)]"
+          className={`brand-link pointer-events-auto group inline-flex items-center rounded-full py-1.5 pl-3 pr-4 ${
+            useLightBrand ? 'text-[var(--surface-ivory)]' : 'text-[var(--brand-navy)]'
+          }`}
         >
           <NaFFSEmblem />
           <span className="brand-wordmark-slot">
             <span className="brand-wordmark-clip inline-flex overflow-hidden">
-              <span className="brand-wordmark-text text-lg font-extrabold tracking-tight text-[var(--brand-navy)]">
+              <span className="brand-wordmark-text text-lg font-extrabold tracking-tight text-current">
                 {settings.shortName}
               </span>
             </span>

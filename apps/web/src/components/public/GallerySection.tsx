@@ -109,7 +109,7 @@ export function GallerySection({
           </div>
 
           <Link
-            href="/media"
+            href="/media?tab=gallery"
             className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-full border border-[#cbb8a4] bg-white px-5 py-2.5 text-xs font-semibold text-[var(--brand-navy)] shadow-2xs transition-colors hover:border-[var(--brand-navy)] hover:bg-[var(--brand-navy)] hover:text-white sm:self-auto"
           >
             <span>Explore Media Archive</span>
@@ -134,6 +134,7 @@ export function GallerySection({
                   src={photo.src}
                   alt={photo.alt}
                   fill
+                  unoptimized={photo.src.startsWith('/api/')}
                   sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 42vw"
                   style={{ objectPosition: photo.objectPosition }}
                   className="gallery-tile-img h-full w-full object-cover"
@@ -208,6 +209,7 @@ export function GallerySection({
                 src={activePhoto.src}
                 alt={activePhoto.alt}
                 fill
+                unoptimized={activePhoto.src.startsWith('/api/')}
                 sizes="(max-width: 1024px) 94vw, 960px"
                 className="object-contain"
               />

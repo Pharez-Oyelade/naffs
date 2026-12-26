@@ -6,12 +6,16 @@ import {
   DEFAULT_SITE_SETTINGS,
   NIGERIAN_STATES,
   type AttendeeRole,
+  type AudioAsset,
   type CmsBlock,
   type CloudinaryAsset,
+  type CtaLink,
   type EventStatus,
   type EventType,
   type HeroConfig,
+  type MediaStatus,
   type SiteSettingsInput,
+  type TipTapDoc,
 } from '@naffs/shared';
 
 export interface PublicSpotlight {
@@ -370,4 +374,182 @@ export async function getPublicActivePopupEvent(): Promise<PublicEventItem | nul
     30,
   );
   return data?.event ?? null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Media Hub API                                */
+/* -------------------------------------------------------------------------- */
+
+export interface PublicSermonItem {
+  id: string;
+  slug: string;
+  title: string;
+  speaker: string;
+  preachedAt: string;
+  eventId: string | null;
+  eventLabel: string | null;
+  seriesTitle: string | null;
+  summary: string | null;
+  coverImage: CloudinaryAsset | null;
+  audioAsset: AudioAsset | null;
+  hasAudio: boolean;
+  audioStreamUrl: string | null;
+  audioDownloadUrl: string | null;
+  audioSizeBytes: number | null;
+  durationSec: number | null;
+  allowDownload: boolean;
+  featured: boolean;
+  videoEmbedUrl: string | null;
+  audioEmbedUrl: string | null;
+  studyNotes: TipTapDoc | null;
+  transcript: string | null;
+  tags: string[];
+  status: MediaStatus;
+  playCount: number;
+  downloadCount: number;
+}
+
+export interface PublicSermonsPayload {
+  items: PublicSermonItem[];
+  facets: {
+    speakers: string[];
+    events?: string[];
+    series: string[];
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+export interface PublicAlbumItem {
+  id: string;
+  slug: string;
+  title: string;
+  eventId: string | null;
+  eventLabel: string | null;
+  date: string | null;
+  description: string | null;
+  coverImage: CloudinaryAsset | null;
+  sections: string[];
+  featured: boolean;
+  status: MediaStatus;
+  photoCount: number;
+}
+
+export interface PublicAlbumPhotoItem {
+  id: string;
+  albumId: string;
+  albumTitle: string | null;
+  albumSlug: string | null;
+  asset: CloudinaryAsset;
+  section: string | null;
+  caption: string | null;
+  credit: string | null;
+  sortOrder: number;
+  featuredInHomeGallery: boolean;
+  eventLabel?: string;
+}
+
+export interface PublicHighlightItem {
+  id: string;
+  title: string;
+  kind: 'video_clip' | 'photo_spotlight' | 'quote_recap';
+  eventId: string | null;
+  eventLabel: string | null;
+  coverImage: CloudinaryAsset;
+  videoEmbedUrl: string | null;
+  albumId: string | null;
+  quoteText: string | null;
+  cta: CtaLink | null;
+  featured: boolean;
+  status: MediaStatus;
+}
+
+export interface PublicHomeMediaBundle {
+  sermons: PublicSermonItem[];
+  galleryPhotos: PublicAlbumPhotoItem[];
+}
+
+export async function getPublicSermons(params: {
+  q?: string;
+  speaker?: string;
+  event?: string;
+  series?: string;
+  tag?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<PublicSermonsPayload> {
+  const qs = new URLSearchParams();
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.speaker?.trim()) qs.set('speaker', params.speaker.trim());
+  if (params.event?.trim()) qs.set('event', params.event.trim());
+  if (params.series?.trim()) qs.set('series', params.series.trim());
+  if (params.tag?.trim()) qs.set('tag', params.tag.trim());
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const data = await fetchPublicJson<PublicSermonsPayload>(
+    `/media/sermons${suffix}`,
+    ['public-media'],
+    30,
+  );
+
+  return (
+    data ?? {
+      items: [],
+      facets: { speakers: [], events: [], series: [] },
+      pagination: { page: params.page ?? 1, limit: params.limit ?? 20, total: 0, pages: 1 },
+    }
+  );
+}
+
+export async function getPublicSermonBySlug(slug: string): Promise<PublicSermonItem | null> {
+  const data = await fetchPublicJson<{ sermon: PublicSermonItem }>(
+    `/media/sermons/${encodeURIComponent(slug)}`,
+    ['public-media'],
+    30,
+  );
+  return data?.sermon ?? null;
+}
+
+export async function getPublicAlbums(limit = 24): Promise<PublicAlbumItem[]> {
+  const data = await fetchPublicJson<{ items: PublicAlbumItem[] }>(
+    `/media/albums?limit=${limit}`,
+    ['public-media'],
+    30,
+  );
+  return data?.items ?? [];
+}
+
+export async function getPublicAlbumBySlug(
+  slug: string,
+): Promise<{ album: PublicAlbumItem; photos: PublicAlbumPhotoItem[] } | null> {
+  const data = await fetchPublicJson<{ album: PublicAlbumItem; photos: PublicAlbumPhotoItem[] }>(
+    `/media/albums/${encodeURIComponent(slug)}`,
+    ['public-media'],
+    30,
+  );
+  return data ?? null;
+}
+
+export async function getPublicHighlights(limit = 24): Promise<PublicHighlightItem[]> {
+  const data = await fetchPublicJson<{ items: PublicHighlightItem[] }>(
+    `/media/highlights?limit=${limit}`,
+    ['public-media'],
+    30,
+  );
+  return data?.items ?? [];
+}
+
+export async function getPublicHomeMediaBundle(): Promise<PublicHomeMediaBundle> {
+  const data = await fetchPublicJson<PublicHomeMediaBundle>(
+    '/media/home-bundle',
+    ['public-media'],
+    30,
+  );
+  return data ?? { sermons: [], galleryPhotos: [] };
 }

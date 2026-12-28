@@ -8,6 +8,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsInput = {
     { label: 'Home', href: '/' },
     { label: 'Events', href: '/events' },
     { label: 'Fellowships', href: '/fellowships' },
+    { label: 'Media', href: '/media' },
     { label: 'About', href: '/about' },
     { label: 'Leadership', href: '/leadership' },
   ],
@@ -26,7 +27,7 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   eyebrow: 'National Fellowship of Foursquare Students',
   headline: 'Find Your Place. Develop your gifts. Become part of the mission.',
   subheadline:
-    'The national family of Foursquare students, connecting campuses across Nigeria through faith, leaddership and service.',
+    'The national fellowship of Foursquare students, connecting campuses across Nigeria through faith, leadership and service.',
   primaryCta: { label: 'About NaFFS', href: '/about' },
   secondaryCta: { label: 'National Leadership', href: '/leadership' },
 };

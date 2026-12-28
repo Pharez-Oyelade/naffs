@@ -37,6 +37,12 @@ import {
   type EventType,
 } from '@naffs/shared';
 import type { AuthMeUser } from '@/components/admin/AdminShell';
+import {
+  AdminAlertBanner,
+  AdminPageHeader,
+  AdminSegmentedTabs,
+  type AdminTabItem,
+} from '@/components/admin/AdminUi';
 import { CloudinaryImageField } from '@/components/admin/CloudinaryImageField';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -970,106 +976,79 @@ export default function AdminEventsPage() {
   }
 
   const registrations = registrationsQuery.data?.items ?? [];
+  const pendingManualTotal = events.reduce((sum, ev) => sum + ev.stats.awaitingVerification, 0);
+
+  const eventTabs: AdminTabItem<'events' | 'registrations' | 'checkin'>[] = [
+    {
+      id: 'events',
+      label: 'Events & Controls',
+      count: events.length,
+      icon: CalendarDays,
+    },
+    {
+      id: 'registrations',
+      label: 'Registrations & Payments',
+      alertCount: pendingManualTotal,
+      icon: Ticket,
+    },
+    ...(canScanCheckIn
+      ? [
+          {
+            id: 'checkin' as const,
+            label: 'Check-In Attendance',
+            icon: QrCode,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--brand-navy)]">Events &amp; Ticketing</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Create national gatherings, open or pause registration in real time, toggle the homepage
-            registration popup, and verify attendee payments.
-          </p>
-        </div>
+      <AdminPageHeader
+        eyebrow="Events & Check-In"
+        title="Events & Ticketing"
+        description="Create national gatherings, open or pause registration, control the homepage registration popup, and verify manual transfers."
+        actions={
+          <>
+            {canScanCheckIn ? (
+              <Link
+                href="/admin/check-in"
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--brand-navy)] transition-colors hover:bg-[var(--surface-muted)]"
+              >
+                <QrCode className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+                <span>Open Gate Scanner</span>
+              </Link>
+            ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canScanCheckIn ? (
-            <Link
-              href="/admin/check-in"
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--brand-navy)] transition-colors hover:bg-[var(--surface-muted)]"
-            >
-              <QrCode className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
-              <span>Open Gate Scanner PWA</span>
-            </Link>
-          ) : null}
-
-          {canWrite ? (
-            <Button
-              onClick={() => {
-                setEditingEvent(null);
-                setEditorOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Create Event
-            </Button>
-          ) : null}
-        </div>
-      </div>
+            {canWrite ? (
+              <Button
+                onClick={() => {
+                  setEditingEvent(null);
+                  setEditorOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Create Event
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {feedback ? (
-        <div
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.tone === 'success'
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
-              : 'border-red-300 bg-red-50 text-red-900'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-bold underline"
-          >
-            Dismiss
-          </button>
-        </div>
+        <AdminAlertBanner
+          tone={feedback.tone}
+          text={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       ) : null}
 
-      {/* Section Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('events')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-            activeTab === 'events'
-              ? 'bg-[var(--brand-navy)] text-white'
-              : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <CalendarDays className="h-4 w-4" aria-hidden="true" />
-          Events &amp; Registration Controls ({events.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('registrations')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-            activeTab === 'registrations'
-              ? 'bg-[var(--brand-navy)] text-white'
-              : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <Ticket className="h-4 w-4" aria-hidden="true" />
-          Registrations &amp; Payment Verification
-        </button>
-
-        {canScanCheckIn ? (
-          <button
-            type="button"
-            onClick={() => setActiveTab('checkin')}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === 'checkin'
-                ? 'bg-[var(--brand-navy)] text-white'
-                : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-            }`}
-          >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
-            Check-In Attendance &amp; Conflicts
-          </button>
-        ) : null}
-      </div>
+      <AdminSegmentedTabs
+        ariaLabel="Events and ticketing sections"
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        tabs={eventTabs}
+      />
 
       {/* TAB 1: EVENTS */}
       {activeTab === 'events' ? (

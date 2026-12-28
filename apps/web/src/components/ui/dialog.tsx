@@ -2,14 +2,22 @@
 
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 
 interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  size?: 'md' | 'lg' | 'xl';
   children: ReactNode;
 }
+
+const SIZE_CLASSES = {
+  md: 'w-[min(92vw,36rem)]',
+  lg: 'w-[min(94vw,46rem)]',
+  xl: 'w-[min(95vw,56rem)]',
+} as const;
 
 /**
  * Native modal <dialog> wrapper following modern top-layer accessibility rules:
@@ -20,6 +28,7 @@ export function ModalDialog({
   onClose,
   title,
   description,
+  size = 'md',
   children,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -48,11 +57,14 @@ export function ModalDialog({
         }
         onClose();
       }}
-      className="m-auto w-[min(92vw,36rem)] rounded-2xl border border-[var(--border-subtle)] bg-white p-6 text-[var(--text-primary)] shadow-2xl backdrop:bg-slate-950/60"
+      className={cn(
+        'm-auto max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-white p-6 text-[var(--text-primary)] shadow-2xl backdrop:bg-[#190306]/65',
+        SIZE_CLASSES[size],
+      )}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 id={titleId} className="text-xl font-bold text-[var(--brand-navy)]">
+      <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+        <div className="min-w-0">
+          <h1 id={titleId} className="font-serif text-xl font-bold text-[var(--brand-navy)]">
             {title}
           </h1>
           {description ? (
@@ -65,7 +77,7 @@ export function ModalDialog({
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label={`Close ${title}`}
-          className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

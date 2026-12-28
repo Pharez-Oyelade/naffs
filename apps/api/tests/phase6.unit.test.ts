@@ -421,6 +421,7 @@ describe('Phase 6 Media Hub — Standardized MP3 Uploads, HTTP Range Streaming &
     expect(hasPermission(officer, 'media:read')).toBe(false);
 
     const { app } = createApp();
+    expect((await request(app).get('/api/v1/admin/overview')).status).toBe(401);
     expect((await request(app).get('/api/v1/admin/media/storage-status')).status).toBe(401);
     expect((await request(app).get('/api/v1/admin/media/sermons')).status).toBe(401);
     expect(

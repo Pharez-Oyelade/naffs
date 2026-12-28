@@ -125,16 +125,17 @@ export function EventRegistrationForm({
 
   // Resolve the active registration category for the selected role (supports universal fee or legacy multi-tier events)
   const activeCategory = useMemo(() => {
-    const isAvailable = (c: (typeof event.ticketCategories)[number]) =>
+    const categories = event.ticketCategories;
+    const isAvailable = (c: (typeof categories)[number]) =>
       c.remaining === null || c.remaining > 0;
-    const roleSpecific = event.ticketCategories.find(
+    const roleSpecific = categories.find(
       (c) => c.allowedRoles.includes(attendeeRole) && isAvailable(c),
     );
     if (roleSpecific) return roleSpecific;
     return (
       eligibleCategories.find(isAvailable) ??
       eligibleCategories[0] ??
-      event.ticketCategories[0] ??
+      categories[0] ??
       null
     );
   }, [eligibleCategories, event.ticketCategories, attendeeRole]);

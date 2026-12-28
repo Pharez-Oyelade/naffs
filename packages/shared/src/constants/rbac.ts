@@ -39,6 +39,41 @@ export const ROLES = [
 
 export type RoleName = (typeof ROLES)[number];
 
+export const ROLE_LABELS: Record<RoleName, string> = {
+  national_admin: 'National Admin',
+  event_manager: 'Registration & Events',
+  checkin_officer: 'Gate Check-In',
+  content_editor: 'Media & Content',
+};
+
+export const ROLE_DESCRIPTIONS: Record<RoleName, string> = {
+  national_admin: 'Full national platform access across directory, events, media, pages, team, and audit.',
+  event_manager: 'Manage events, registrations, bank transfer approvals, and gate check-in scanner.',
+  checkin_officer: 'Operate the offline Gate Check-In scanner and verify attendee passes.',
+  content_editor: 'Manage Media Hub sermons, photo albums, highlights, homepage hero, and CMS pages.',
+};
+
+export function formatRoleLabel(role: RoleName | string): string {
+  return (ROLE_LABELS as Record<string, string>)[role] ?? role;
+}
+
+export function formatScopeLabel(
+  scope: RbacScope | string,
+  stateNameById?: ReadonlyMap<string, string>,
+): string {
+  if (scope === 'national') return 'National';
+  if (scope.startsWith('state:')) {
+    const id = scope.slice('state:'.length);
+    const name = stateNameById?.get(id);
+    return name ? `${name} State` : `State (${id.slice(-6)})`;
+  }
+  if (scope.startsWith('institution:')) {
+    const id = scope.slice('institution:'.length);
+    return `Chapter (${id.slice(-6)})`;
+  }
+  return scope;
+}
+
 export const ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {
   national_admin: PERMISSIONS,
   event_manager: [

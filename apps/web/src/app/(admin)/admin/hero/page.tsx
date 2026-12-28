@@ -2,7 +2,17 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Archive, CheckCircle2, Eye, Plus } from 'lucide-react';
+import {
+  Archive,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Info,
+  Layers,
+  Megaphone,
+  Plus,
+} from 'lucide-react';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import {
   buildCloudinaryImageUrl,
@@ -13,6 +23,11 @@ import {
   type HeroSlide,
 } from '@naffs/shared';
 import type { AuthMeUser } from '@/components/admin/AdminShell';
+import {
+  AdminAlertBanner,
+  AdminPageHeader,
+  AdminSegmentedTabs,
+} from '@/components/admin/AdminUi';
 import { CloudinaryImageField } from '@/components/admin/CloudinaryImageField';
 import { HeroSlidesManager } from '@/components/admin/HeroSlidesManager';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +52,8 @@ interface SpotlightRow {
   endAt: string;
   status: 'draft' | 'approved' | 'archived';
 }
+
+type HeroTab = 'hero' | 'spotlights';
 
 async function revalidateHeroCache() {
   await fetch('/api/revalidate', {
@@ -86,7 +103,10 @@ function HeroConfigForm({
     onSuccess: async () => {
       await revalidateHeroCache();
       void queryClient.invalidateQueries({ queryKey: ['admin', 'hero', 'config'] });
-      onFeedback({ tone: 'success', text: 'Structured Hero configuration saved and cache revalidated.' });
+      onFeedback({
+        tone: 'success',
+        text: 'Homepage hero copy and photo strip saved and published.',
+      });
     },
     onError: (err) => {
       onFeedback({
@@ -102,18 +122,8 @@ function HeroConfigForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Label htmlFor="hero-eyebrow">Eyebrow / Kicker (optional)</Label>
-          <Input
-            id="hero-eyebrow"
-            value={eyebrow}
-            onChange={(e) => setEyebrow(e.target.value)}
-            className="mt-1"
-          />
-        </div>
-
         <div className="sm:col-span-2">
           <Label htmlFor="hero-headline">Primary Headline</Label>
           <Input
@@ -121,7 +131,7 @@ function HeroConfigForm({
             required
             value={headline}
             onChange={(e) => setHeadline(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
           />
         </div>
 
@@ -133,56 +143,67 @@ function HeroConfigForm({
             required
             value={subheadline}
             onChange={(e) => setSubheadline(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-500 bg-white p-3 text-base"
+            className="mt-1.5 w-full rounded-xl border border-[#d4c7b8] bg-white p-3 text-sm text-[var(--text-primary)] transition-colors focus-visible:border-[var(--brand-navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-navy)]/20"
           />
         </div>
 
         <div>
-          <Label htmlFor="hero-cta1-label">Primary CTA Label</Label>
+          <Label htmlFor="hero-cta1-label">Primary Button Label</Label>
           <Input
             id="hero-cta1-label"
             required
             value={primaryLabel}
             onChange={(e) => setPrimaryLabel(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
           />
         </div>
         <div>
-          <Label htmlFor="hero-cta1-href">Primary CTA Link</Label>
+          <Label htmlFor="hero-cta1-href">Primary Button Link</Label>
           <Input
             id="hero-cta1-href"
             required
             value={primaryHref}
             onChange={(e) => setPrimaryHref(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
           />
         </div>
 
         <div>
-          <Label htmlFor="hero-cta2-label">Secondary CTA Label (optional)</Label>
+          <Label htmlFor="hero-cta2-label">Secondary Button Label (optional)</Label>
           <Input
             id="hero-cta2-label"
             value={secondaryLabel}
             onChange={(e) => setSecondaryLabel(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
           />
         </div>
         <div>
-          <Label htmlFor="hero-cta2-href">Secondary CTA Link (optional)</Label>
+          <Label htmlFor="hero-cta2-href">Secondary Button Link (optional)</Label>
           <Input
             id="hero-cta2-href"
             value={secondaryHref}
             onChange={(e) => setSecondaryHref(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label htmlFor="hero-eyebrow">Internal Reference Tag (optional, hidden on homepage)</Label>
+          <Input
+            id="hero-eyebrow"
+            value={eyebrow}
+            onChange={(e) => setEyebrow(e.target.value)}
+            placeholder="Optional seasonal note or tagline"
+            className="mt-1.5"
           />
         </div>
       </div>
 
       <HeroSlidesManager slides={slides} onChange={setSlides} />
 
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-[var(--border-subtle)] pt-4">
         <Button type="submit" disabled={saveMutation.isPending || hasInvalidSlideCount}>
-          {saveMutation.isPending ? 'Saving…' : 'Save Hero Configuration'}
+          {saveMutation.isPending ? 'Saving…' : 'Save Homepage Hero'}
         </Button>
       </div>
     </form>
@@ -191,6 +212,7 @@ function HeroConfigForm({
 
 export default function AdminHeroPage() {
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<HeroTab>('hero');
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState<SpotlightRow | null>(null);
@@ -230,6 +252,7 @@ export default function AdminHeroPage() {
 
   const canActivate = hasPermission(meQuery.data?.user.roles ?? [], 'hero:activate');
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const spotlights = spotlightsQuery.data?.items ?? [];
 
   const createSpotlightMutation = useMutation({
     mutationFn: () =>
@@ -250,7 +273,7 @@ export default function AdminHeroPage() {
     onSuccess: () => {
       setFeedback({
         tone: 'success',
-        text: 'Spotlight draft created. A National Admin with hero:activate permission must approve it to go live.',
+        text: 'Spotlight draft created. A National Admin must approve it before it goes live.',
       });
       setTitle('');
       setSummary('');
@@ -271,7 +294,7 @@ export default function AdminHeroPage() {
       apiFetch(`/admin/hero/spotlights/${id}/approve`, { method: 'POST', body: JSON.stringify({}) }),
     onSuccess: async () => {
       await revalidateHeroCache();
-      setFeedback({ tone: 'success', text: 'Spotlight approved and scheduled cleanly.' });
+      setFeedback({ tone: 'success', text: 'Spotlight approved and scheduled.' });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'hero', 'spotlights'] });
     },
     onError: (err) => {
@@ -287,7 +310,7 @@ export default function AdminHeroPage() {
       apiFetch(`/admin/hero/spotlights/${id}/archive`, { method: 'POST', body: JSON.stringify({}) }),
     onSuccess: async () => {
       await revalidateHeroCache();
-      setFeedback({ tone: 'success', text: 'Spotlight archived — default structured hero restored.' });
+      setFeedback({ tone: 'success', text: 'Spotlight archived — homepage restored to default.' });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'hero', 'spotlights'] });
     },
     onError: (err) => {
@@ -314,8 +337,15 @@ export default function AdminHeroPage() {
       header: 'Schedule Window',
       cell: ({ row }) => (
         <span className="text-xs text-[var(--text-secondary)]">
-          {new Date(row.original.startAt).toLocaleString()} →{' '}
-          {new Date(row.original.endAt).toLocaleString()}
+          {new Date(row.original.startAt).toLocaleString('en-NG', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })}{' '}
+          →{' '}
+          {new Date(row.original.endAt).toLocaleString('en-NG', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })}
         </span>
       ),
     },
@@ -361,7 +391,7 @@ export default function AdminHeroPage() {
               onClick={() => archiveMutation.mutate(row.original._id)}
             >
               <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-              Remove / Restore Default
+              Archive
             </Button>
           ) : null}
         </div>
@@ -371,71 +401,108 @@ export default function AdminHeroPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 tabIndex={-1} className="text-2xl font-bold text-[var(--brand-navy)]">
-            Hero Manager v2
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Keep your structured homepage layout intact while scheduling optional Event Spotlights &
-            announcement banners that activate and expire automatically.
-          </p>
-        </div>
-
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Schedule Spotlight
-        </Button>
-      </div>
+      <AdminPageHeader
+        eyebrow="Website & Homepage"
+        title="Homepage Hero"
+        description="Manage the main homepage headline, calls to action, and the overflowing photo strip below it."
+        actions={
+          <>
+            <Link
+              href="/"
+              target="_blank"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+            >
+              <span>View Homepage</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            {activeTab === 'spotlights' ? (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Schedule Spotlight
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {feedback ? (
-        <div
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-          className={
-            feedback.tone === 'error'
-              ? 'rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900'
-              : 'rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900'
-          }
-        >
-          {feedback.text}
-        </div>
+        <AdminAlertBanner
+          tone={feedback.tone}
+          text={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       ) : null}
 
-      <Card>
-        <CardTitle>Default Structured Homepage Hero</CardTitle>
-        <CardDescription>
-          Always rendered on the homepage so core identity and primary links remain visible during promotions.
-        </CardDescription>
-        <div className="mt-5">
-          {configQuery.data?.config ? (
-            <HeroConfigForm
-              key={JSON.stringify(configQuery.data.config)}
-              initial={configQuery.data.config}
-              onFeedback={setFeedback}
-            />
-          ) : (
-            <p className="text-sm text-[var(--text-secondary)]">Loading hero configuration…</p>
-          )}
-        </div>
-      </Card>
+      <AdminSegmentedTabs
+        ariaLabel="Homepage hero sections"
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'hero', label: 'Hero Copy & Photo Strip', icon: Layers },
+          {
+            id: 'spotlights',
+            label: 'Announcement Spotlights',
+            count: spotlights.length,
+            icon: Megaphone,
+          },
+        ]}
+      />
 
-      <div className="space-y-3">
-        <h2 className="text-lg font-bold text-[var(--brand-navy)]">Scheduled Event Spotlights</h2>
-        <DataTable
-          caption="Scheduled Hero Spotlights"
-          columns={columns}
-          data={spotlightsQuery.data?.items ?? []}
-          emptyMessage={
-            spotlightsQuery.isLoading ? 'Loading spotlights…' : 'No event spotlights scheduled yet.'
-          }
-        />
-      </div>
+      {activeTab === 'hero' ? (
+        <Card>
+          <CardTitle>Headline, Buttons &amp; Photo Strip</CardTitle>
+          <CardDescription>
+            Changes update the public homepage immediately while keeping the editorial layout consistent across desktop and mobile.
+          </CardDescription>
+          <div className="mt-5">
+            {configQuery.data?.config ? (
+              <HeroConfigForm
+                key={JSON.stringify(configQuery.data.config)}
+                initial={configQuery.data.config}
+                onFeedback={setFeedback}
+              />
+            ) : (
+              <p className="text-sm text-[var(--text-secondary)]">Loading hero configuration…</p>
+            )}
+          </div>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-2xl border border-[var(--border-subtle)] bg-white px-4 py-3.5 text-sm text-[var(--text-secondary)]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-amber)]" aria-hidden="true" />
+            <p>
+              To show a timed registration popup for an active congress or summit, toggle{' '}
+              <strong className="font-semibold text-[var(--brand-navy)]">Registration Popup</strong>{' '}
+              directly inside{' '}
+              <Link
+                href="/admin/events"
+                className="font-semibold text-[var(--brand-navy)] underline underline-offset-2"
+              >
+                Events &amp; Tickets
+              </Link>
+              . Use Announcement Spotlights here only for standalone non-event banners.
+            </p>
+          </div>
+
+          <DataTable
+            caption="Scheduled Announcement Spotlights"
+            columns={columns}
+            data={spotlights}
+            emptyMessage={
+              spotlightsQuery.isLoading
+                ? 'Loading spotlights…'
+                : 'No announcement spotlights scheduled yet.'
+            }
+          />
+        </div>
+      )}
 
       <ModalDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Schedule Event Spotlight"
-        description="Draft a time-windowed promotional spotlight card and optional announcement bar. Overlapping approved schedules are rejected automatically."
+        size="lg"
+        title="Schedule Announcement Spotlight"
+        description="Draft a time-windowed promotional spotlight card and optional announcement bar."
       >
         <form
           onSubmit={(e) => {
@@ -483,7 +550,7 @@ export default function AdminHeroPage() {
               id="sp-bar"
               value={announcementBarText}
               onChange={(e) => setAnnouncementBarText(e.target.value)}
-              placeholder="e.g. National Camp 2026 early-bird registration is open!"
+              placeholder="e.g. National prayer week begins this Monday"
               className="mt-1"
             />
           </div>
@@ -513,7 +580,7 @@ export default function AdminHeroPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="sp-start">Start Date & Time</Label>
+              <Label htmlFor="sp-start">Start Date &amp; Time</Label>
               <Input
                 id="sp-start"
                 type="datetime-local"
@@ -524,7 +591,7 @@ export default function AdminHeroPage() {
               />
             </div>
             <div>
-              <Label htmlFor="sp-end">End Date & Time</Label>
+              <Label htmlFor="sp-end">End Date &amp; Time</Label>
               <Input
                 id="sp-end"
                 type="datetime-local"
@@ -550,7 +617,7 @@ export default function AdminHeroPage() {
             folder="hero"
             value={mobilePosterImage}
             onChange={setMobilePosterImage}
-            aspectHint="Optional portrait flyer (4:5 Instagram ratio) used on smaller screens via <picture>."
+            aspectHint="Optional portrait flyer (4:5 ratio) used on smaller screens."
           />
 
           <div className="flex justify-end gap-3 pt-2">
@@ -590,7 +657,7 @@ export default function AdminHeroPage() {
             </div>
 
             {previewItem.announcementBarText ? (
-              <div className="rounded-lg bg-[#f59e0b] px-3 py-2 text-xs font-semibold text-[#0b1f3a]">
+              <div className="rounded-lg bg-[var(--brand-amber-bright)] px-3 py-2 text-xs font-semibold text-[var(--brand-navy-deep)]">
                 {previewItem.announcementBarText}
               </div>
             ) : null}
@@ -598,8 +665,8 @@ export default function AdminHeroPage() {
             <div
               className={
                 previewViewport === 'mobile'
-                  ? 'mx-auto max-w-[320px] rounded-xl border border-slate-300 bg-[var(--brand-navy)] p-4 text-white'
-                  : 'rounded-xl border border-slate-300 bg-[var(--brand-navy)] p-5 text-white'
+                  ? 'mx-auto max-w-[320px] rounded-xl border border-[var(--border-subtle)] bg-[var(--brand-navy)] p-4 text-white'
+                  : 'rounded-xl border border-[var(--border-subtle)] bg-[var(--brand-navy)] p-5 text-white'
               }
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -618,9 +685,9 @@ export default function AdminHeroPage() {
               />
               <p className="mt-3 text-base font-bold">{previewItem.title}</p>
               {previewItem.summary ? (
-                <p className="mt-1 text-xs text-slate-200">{previewItem.summary}</p>
+                <p className="mt-1 text-xs text-white/80">{previewItem.summary}</p>
               ) : null}
-              <p className="mt-2 text-xs font-semibold text-[#fbbf24]">
+              <p className="mt-2 text-xs font-semibold text-[var(--brand-amber-bright)]">
                 CTA: {previewItem.cta.label} ({previewItem.cta.href})
               </p>
             </div>

@@ -5,7 +5,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   EyeOff,
@@ -28,6 +27,11 @@ import {
   type SiteSettingsInput,
 } from '@naffs/shared';
 import type { AuthMeUser } from '@/components/admin/AdminShell';
+import {
+  AdminAlertBanner,
+  AdminPageHeader,
+  AdminSegmentedTabs,
+} from '@/components/admin/AdminUi';
 import { CmsBlockFormEditor } from '@/components/admin/cms/CmsBlockFormEditor';
 import {
   CMS_BLOCK_CATALOG,
@@ -1157,72 +1161,36 @@ export default function AdminCmsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 tabIndex={-1} className="text-2xl font-bold text-[var(--brand-navy)]">
-            CMS &amp; Site Settings
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Add or edit website pages, manage the National Leadership roster, and update navigation
-            links—no code or JSON required.
-          </p>
-        </div>
+      <AdminPageHeader
+        eyebrow="Website & Pages"
+        title="CMS & Site Settings"
+        description="Edit website pages, manage the National Leadership roster, and update navigation links and official contacts."
+        actions={
+          activeTab === 'pages' && canWrite ? (
+            <Button type="button" onClick={() => setCreateDialogOpen(true)}>
+              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+              New Page
+            </Button>
+          ) : undefined
+        }
+      />
 
-        {activeTab === 'pages' && canWrite ? (
-          <Button
-            type="button"
-            className="min-h-11 px-4 text-xs"
-            onClick={() => setCreateDialogOpen(true)}
-          >
-            <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-            New Page
-          </Button>
-        ) : null}
-      </div>
+      <AdminSegmentedTabs
+        ariaLabel="CMS Sections"
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'pages', label: 'Website Pages', count: pageList.length, icon: FileText },
+          { id: 'settings', label: 'Site Settings & Navigation', icon: Settings },
+        ]}
+      />
 
-      {/* Primary tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="CMS Sections">
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'pages'}
-          variant={activeTab === 'pages' ? 'primary' : 'secondary'}
-          className="min-h-11 px-4 text-sm"
-          onClick={() => setActiveTab('pages')}
-        >
-          <FileText className="h-4 w-4" aria-hidden="true" />
-          Website Pages
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'settings'}
-          variant={activeTab === 'settings' ? 'primary' : 'secondary'}
-          className="min-h-11 px-4 text-sm"
-          onClick={() => setActiveTab('settings')}
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          Site Settings &amp; Navigation
-        </Button>
-      </div>
-
-      {/* Live status feedback */}
       {feedback ? (
-        <div
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-          className={
-            feedback.tone === 'error'
-              ? 'flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 p-3.5 text-sm text-red-900'
-              : 'flex items-start gap-2.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-900'
-          }
-        >
-          {feedback.tone === 'error' ? (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
+        <AdminAlertBanner
+          tone={feedback.tone}
+          text={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       ) : null}
 
       {activeTab === 'settings' ? (

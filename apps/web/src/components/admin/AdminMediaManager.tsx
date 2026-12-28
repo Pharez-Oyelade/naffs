@@ -855,7 +855,9 @@ export function AdminMediaManager() {
                 </div>
 
                 <div>
-                  <Label htmlFor="sermon-event">Event / Gathering Label</Label>
+                  <Label htmlFor="sermon-event">
+                    Gathering / Collection (groups messages into an album)
+                  </Label>
                   <Input
                     id="sermon-event"
                     disabled={!canWrite}
@@ -863,13 +865,13 @@ export function AdminMediaManager() {
                     onChange={(e) =>
                       setSermonForm((prev) => ({ ...prev, eventLabel: e.target.value }))
                     }
-                    placeholder="e.g. Global Students' Congress '25"
+                    placeholder="e.g. GSC '26: Exceeding Great Army"
                     className="mt-1"
                   />
                 </div>
 
                 <div>
-                  <Label htmlFor="sermon-series">Series Title (optional)</Label>
+                  <Label htmlFor="sermon-series">Theme / Subtitle (optional)</Label>
                   <Input
                     id="sermon-series"
                     disabled={!canWrite}
@@ -877,7 +879,7 @@ export function AdminMediaManager() {
                     onChange={(e) =>
                       setSermonForm((prev) => ({ ...prev, seriesTitle: e.target.value }))
                     }
-                    placeholder="e.g. Eclipsing Glory"
+                    placeholder="e.g. Day 2 Morning Session"
                     className="mt-1"
                   />
                 </div>

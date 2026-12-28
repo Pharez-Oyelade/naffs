@@ -88,7 +88,7 @@ export function SermonDetailClient({
       setError(null);
       void audio.play().catch(() => {
         setIsBuffering(false);
-        setError('Unable to stream audio right now. Please tap play to retry.');
+        setError('Unable to play this message right now. Please try again.');
       });
     } else {
       audio.pause();
@@ -246,10 +246,10 @@ export function SermonDetailClient({
 
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-[var(--brand-amber-light)]">
-                      {hasLoadedSource ? 'Streaming MP3 · Range Ready' : 'Click Play to Load Audio'}
+                      {isBuffering ? 'Buffering…' : isPlaying ? 'Now Playing' : 'Audio Message'}
                     </p>
                     <p className="text-sm font-semibold text-white">
-                      {duration > 0 ? formatPlayerTime(duration) : 'MP3 Teaching'}
+                      {duration > 0 ? formatPlayerTime(duration) : 'Full Message'}
                       {sizeLabel ? ` · ${sizeLabel}` : ''}
                     </p>
                   </div>
@@ -304,15 +304,15 @@ export function SermonDetailClient({
                   </ControlTooltip>
 
                   {sermon.allowDownload && sermon.audioDownloadUrl ? (
-                    <ControlTooltip label="Download MP3 file" align="right">
+                    <ControlTooltip label="Download audio" align="right">
                       <a
                         href={sermon.audioDownloadUrl}
                         download
-                        title="Download MP3 file"
+                        title="Download audio"
                         className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--brand-amber-bright)]/45 bg-[var(--brand-amber-bright)]/15 px-4 py-2 text-xs font-bold text-[var(--brand-amber-light)] hover:bg-[var(--brand-amber-bright)]/25"
                       >
                         <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>Download MP3{sizeLabel ? ` (${sizeLabel})` : ''}</span>
+                        <span>Download{sizeLabel ? ` (${sizeLabel})` : ''}</span>
                       </a>
                     </ControlTooltip>
                   ) : null}
@@ -392,7 +392,7 @@ export function SermonDetailClient({
                   setIsPlaying(false);
                   setIsBuffering(false);
                   if (hasLoadedSource) {
-                    setError('Audio stream interrupted. Tap play to reconnect.');
+                    setError('Playback paused due to a connection drop. Tap play to continue.');
                   }
                 }}
               />
@@ -400,7 +400,7 @@ export function SermonDetailClient({
           ) : (
             <div className="mt-8 flex items-center gap-3 rounded-2xl border border-white/15 bg-white/5 p-5 text-sm text-white/80">
               <Headphones className="h-5 w-5 shrink-0 text-[var(--brand-amber-bright)]" />
-              <span>Audio recording for this teaching has not been attached yet.</span>
+              <span>The audio recording for this message is not available yet.</span>
             </div>
           )}
         </div>
@@ -417,7 +417,7 @@ export function SermonDetailClient({
                     Video Recording Available
                   </p>
                   <p className="mt-1 text-sm font-medium text-[var(--brand-navy)]">
-                    Watch the full video session externally.
+                    Watch the full video recording of this session.
                   </p>
                 </div>
                 <a

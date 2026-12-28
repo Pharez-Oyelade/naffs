@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Expand, X } from 'lucide-react';
+import { ArrowRight, Expand } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { FullScreenPhotoViewer, type FullScreenPhotoItem } from '@/components/media/FullScreenPhotoViewer';
 import { PLACEHOLDER_GALLERY_PHOTOS, type PublicGalleryPhoto } from '@/lib/galleryCatalog';
 
 export function GallerySection({
@@ -12,76 +13,24 @@ export function GallerySection({
   photos?: readonly PublicGalleryPhoto[];
 }) {
   const headingId = useId();
-  const lightboxTitleId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
-  const activePhoto: PublicGalleryPhoto | null =
-    activeIndex !== null && photos[activeIndex] ? photos[activeIndex] : null;
-
-  // Sync lightbox open state with native <dialog>.showModal()
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (activePhoto && !dialog.open) {
-      dialog.showModal();
-    } else if (!activePhoto && dialog.open) {
-      dialog.close();
-    }
-  }, [activePhoto]);
-
-  // Safari backdrop light-dismiss fallback when <dialog closedby="any"> is unsupported
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
-      return;
-    }
-
-    const handleBackdropClick = (event: MouseEvent) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const inside =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (!inside) dialog.close();
-    };
-
-    dialog.addEventListener('click', handleBackdropClick);
-    return () => dialog.removeEventListener('click', handleBackdropClick);
-  }, []);
-
-  // Keyboard arrow stepping while lightbox is open
-  useEffect(() => {
-    if (activeIndex === null) return;
-    const total = photos.length;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        setActiveIndex((prev) => (prev === null ? null : (prev + 1) % total));
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        setActiveIndex((prev) => (prev === null ? null : (prev - 1 + total) % total));
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, photos.length]);
+  const viewerItems: FullScreenPhotoItem[] = useMemo(
+    () =>
+      photos.map((p) => ({
+        id: p.id,
+        src: p.src,
+        thumbSrc: p.src,
+        downloadSrc: p.src,
+        downloadName: p.caption || p.eventLabel || p.id,
+        alt: p.alt,
+        label: p.eventLabel,
+        caption: p.caption,
+      })),
+    [photos],
+  );
 
   if (photos.length === 0) return null;
-
-  function stepPhoto(delta: -1 | 1) {
-    setActiveIndex((prev) => {
-      if (prev === null) return null;
-      return (prev + delta + photos.length) % photos.length;
-    });
-  }
 
   return (
     <section
@@ -166,77 +115,12 @@ export function GallerySection({
         </div>
       </div>
 
-      {/* Native Top-Layer Lightbox Dialog */}
-      <dialog
-        ref={dialogRef}
-        {...({ closedby: 'any' } as Record<string, unknown>)}
-        aria-labelledby={lightboxTitleId}
-        onClose={() => setActiveIndex(null)}
-        className="gallery-lightbox m-auto max-h-[92svh] w-[min(94vw,60rem)] overflow-hidden rounded-[1.5rem] border border-white/15 bg-[var(--brand-navy-deep)] p-0 text-white shadow-2xl"
-      >
-        {activePhoto && activeIndex !== null ? (
-          <div className="flex flex-col">
-            <div className="relative flex items-center justify-between gap-4 border-b border-white/12 px-5 py-3.5">
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--brand-amber-light)]">
-                  {activePhoto.eventLabel}
-                </p>
-                <p
-                  id={lightboxTitleId}
-                  className="truncate font-serif text-base font-semibold text-white sm:text-lg"
-                >
-                  {activePhoto.caption}
-                </p>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="font-mono text-xs text-stone-300">
-                  {activeIndex + 1} / {photos.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => dialogRef.current?.close()}
-                  aria-label="Close photo lightbox"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/8 text-white transition-colors hover:bg-white/18"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative aspect-[16/10] max-h-[68svh] w-full bg-black/45">
-              <Image
-                src={activePhoto.src}
-                alt={activePhoto.alt}
-                fill
-                unoptimized={activePhoto.src.startsWith('/api/')}
-                sizes="(max-width: 1024px) 94vw, 960px"
-                className="object-contain"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 border-t border-white/12 px-5 py-3.5">
-              <button
-                type="button"
-                onClick={() => stepPhoto(-1)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/20 bg-white/8 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--brand-amber-light)] hover:bg-white/15"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Previous</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => stepPhoto(1)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/20 bg-white/8 px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--brand-amber-light)] hover:bg-white/15"
-              >
-                <span>Next Photo</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </dialog>
+      {/* Google Drive-Style Full-Screen Photo Viewer */}
+      <FullScreenPhotoViewer
+        photos={viewerItems}
+        activeIndex={activeIndex}
+        onChangeIndex={setActiveIndex}
+      />
     </section>
   );
 }

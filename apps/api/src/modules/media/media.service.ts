@@ -191,6 +191,34 @@ export function serializeHighlight(doc: HighlightDoc) {
 /*                                  Sermons                                   */
 /* -------------------------------------------------------------------------- */
 
+export function slugifyCollectionLabel(label: string): string {
+  return label
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 96);
+}
+
+export function resolveSermonCollectionLabel(doc: {
+  eventLabel?: string | null;
+  seriesTitle?: string | null;
+}): string | null {
+  return doc.eventLabel?.trim() || doc.seriesTitle?.trim() || null;
+}
+
+export interface SerializedSermonCollection {
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  coverImage: SermonDoc['coverImage'] | null;
+  sermonCount: number;
+  audioCount: number;
+  totalDurationSec: number;
+  speakers: string[];
+  latestPreachedAt: string;
+}
+
 export async function listSermons(
   query: SermonListQuery,
   options: { publicOnly: boolean },
@@ -202,42 +230,65 @@ export async function listSermons(
     filter.status = query.status;
   }
 
+  const andClauses: Record<string, unknown>[] = [];
+
   if (query.speaker) {
-    filter.speaker = new RegExp(`^${escapeRegex(query.speaker)}$`, 'i');
+    andClauses.push({ speaker: new RegExp(`^${escapeRegex(query.speaker)}$`, 'i') });
   }
   if (query.event) {
-    filter.eventLabel = new RegExp(`^${escapeRegex(query.event)}$`, 'i');
+    const evRx = new RegExp(`^${escapeRegex(query.event)}$`, 'i');
+    andClauses.push({ $or: [{ eventLabel: evRx }, { seriesTitle: evRx }] });
   }
   if (query.series) {
-    filter.seriesTitle = new RegExp(`^${escapeRegex(query.series)}$`, 'i');
+    andClauses.push({ seriesTitle: new RegExp(`^${escapeRegex(query.series)}$`, 'i') });
   }
   if (query.tag) {
-    filter.tags = query.tag;
+    andClauses.push({ tags: query.tag });
   }
   if (query.featured !== undefined) {
-    filter.featured = query.featured;
+    andClauses.push({ featured: query.featured });
   }
   if (query.q) {
     const rx = new RegExp(escapeRegex(query.q), 'i');
-    filter.$or = [
-      { title: rx },
-      { speaker: rx },
-      { eventLabel: rx },
-      { seriesTitle: rx },
-      { summary: rx },
-      { tags: rx },
-    ];
+    andClauses.push({
+      $or: [
+        { title: rx },
+        { speaker: rx },
+        { eventLabel: rx },
+        { seriesTitle: rx },
+        { summary: rx },
+        { tags: rx },
+      ],
+    });
+  }
+
+  if (andClauses.length > 0) {
+    filter.$and = andClauses;
   }
 
   const page = query.page ?? 1;
   const limit = query.limit ?? 20;
   const skip = (page - 1) * limit;
 
+  let sortSpec: Record<string, 1 | -1>;
+  switch (query.sort) {
+    case 'oldest':
+      sortSpec = { preachedAt: 1, createdAt: 1 };
+      break;
+    case 'event':
+      sortSpec = { eventLabel: 1, preachedAt: -1, createdAt: -1 };
+      break;
+    case 'most_played':
+      sortSpec = { playCount: -1, preachedAt: -1, createdAt: -1 };
+      break;
+    case 'newest':
+    default:
+      sortSpec = { featured: -1, preachedAt: -1, createdAt: -1 };
+      break;
+  }
+
   const [docs, total, speakers, eventsList, seriesList] = await Promise.all([
-    SermonModel.find(filter)
-      .sort({ featured: -1, preachedAt: -1, createdAt: -1 })
-      .skip(skip)
-      .limit(limit),
+    SermonModel.find(filter).sort(sortSpec).skip(skip).limit(limit),
     SermonModel.countDocuments(filter),
     options.publicOnly
       ? SermonModel.distinct('speaker', { status: 'published' })
@@ -250,11 +301,20 @@ export async function listSermons(
       : SermonModel.distinct('seriesTitle'),
   ]);
 
+  // Unified deduplicated collection/event labels (merging eventLabel + seriesTitle)
+  const mergedCollections = new Map<string, string>();
+  for (const label of [...(eventsList as string[]), ...(seriesList as string[])]) {
+    const clean = (label ?? '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!mergedCollections.has(key)) mergedCollections.set(key, clean);
+  }
+
   return {
     items: docs.map(serializeSermon),
     facets: {
       speakers: (speakers as string[]).filter(Boolean).sort((a, b) => a.localeCompare(b)),
-      events: (eventsList as string[]).filter(Boolean).sort((a, b) => a.localeCompare(b)),
+      events: Array.from(mergedCollections.values()).sort((a, b) => a.localeCompare(b)),
       series: (seriesList as string[]).filter(Boolean).sort((a, b) => a.localeCompare(b)),
     },
     pagination: {
@@ -263,6 +323,157 @@ export async function listSermons(
       total,
       pages: Math.max(1, Math.ceil(total / limit)),
     },
+  };
+}
+
+export async function listPublicSermonCollections(): Promise<{
+  items: SerializedSermonCollection[];
+}> {
+  const docs = await SermonModel.find({
+    status: 'published',
+    $or: [
+      { eventLabel: { $exists: true, $nin: [null, ''] } },
+      { seriesTitle: { $exists: true, $nin: [null, ''] } },
+    ],
+  }).sort({ preachedAt: -1, createdAt: -1 });
+
+  const grouped = new Map<
+    string,
+    {
+      slug: string;
+      title: string;
+      subtitle: string | null;
+      coverImage: SermonDoc['coverImage'] | null;
+      sermonCount: number;
+      audioCount: number;
+      totalDurationSec: number;
+      speakers: Set<string>;
+      latestPreachedAt: Date;
+    }
+  >();
+
+  for (const doc of docs) {
+    const label = resolveSermonCollectionLabel(doc);
+    if (!label) continue;
+    const slug = slugifyCollectionLabel(label);
+    if (!slug) continue;
+
+    const existing = grouped.get(slug);
+    const dur = doc.audioAsset?.durationSec ?? doc.durationSec ?? 0;
+    const hasAudio = Boolean(doc.audioAsset?.storageKey);
+    const distinctSubtitle =
+      doc.eventLabel?.trim() &&
+      doc.seriesTitle?.trim() &&
+      doc.eventLabel.trim().toLowerCase() !== doc.seriesTitle.trim().toLowerCase()
+        ? doc.seriesTitle.trim()
+        : null;
+
+    if (!existing) {
+      grouped.set(slug, {
+        slug,
+        title: label,
+        subtitle: distinctSubtitle,
+        coverImage: doc.coverImage ?? null,
+        sermonCount: 1,
+        audioCount: hasAudio ? 1 : 0,
+        totalDurationSec: dur,
+        speakers: new Set([doc.speaker]),
+        latestPreachedAt: doc.preachedAt,
+      });
+    } else {
+      existing.sermonCount += 1;
+      if (hasAudio) existing.audioCount += 1;
+      existing.totalDurationSec += dur;
+      existing.speakers.add(doc.speaker);
+      if (!existing.coverImage && doc.coverImage) {
+        existing.coverImage = doc.coverImage;
+      }
+      if (!existing.subtitle && distinctSubtitle) {
+        existing.subtitle = distinctSubtitle;
+      }
+      if (doc.preachedAt > existing.latestPreachedAt) {
+        existing.latestPreachedAt = doc.preachedAt;
+      }
+    }
+  }
+
+  const items: SerializedSermonCollection[] = Array.from(grouped.values())
+    .sort((a, b) => b.latestPreachedAt.getTime() - a.latestPreachedAt.getTime())
+    .map((entry) => ({
+      slug: entry.slug,
+      title: entry.title,
+      subtitle: entry.subtitle,
+      coverImage: entry.coverImage,
+      sermonCount: entry.sermonCount,
+      audioCount: entry.audioCount,
+      totalDurationSec: entry.totalDurationSec,
+      speakers: Array.from(entry.speakers),
+      latestPreachedAt: entry.latestPreachedAt.toISOString(),
+    }));
+
+  return { items };
+}
+
+export async function getPublicSermonCollectionBySlug(slug: string): Promise<{
+  collection: SerializedSermonCollection;
+  sermons: SerializedSermon[];
+}> {
+  const normalizedSlug = slug.trim().toLowerCase();
+  const docs = await SermonModel.find({
+    status: 'published',
+    $or: [
+      { eventLabel: { $exists: true, $nin: [null, ''] } },
+      { seriesTitle: { $exists: true, $nin: [null, ''] } },
+    ],
+  }).sort({ preachedAt: 1, createdAt: 1 });
+
+  const matching = docs.filter((doc) => {
+    const label = resolveSermonCollectionLabel(doc);
+    return label ? slugifyCollectionLabel(label) === normalizedSlug : false;
+  });
+
+  if (matching.length === 0) {
+    throw new AppError(404, 'COLLECTION_NOT_FOUND', 'Sermon collection not found');
+  }
+
+  const first = matching[0]!;
+  const title = resolveSermonCollectionLabel(first) ?? normalizedSlug;
+  let coverImage: SermonDoc['coverImage'] | null = null;
+  let subtitle: string | null = null;
+  let audioCount = 0;
+  let totalDurationSec = 0;
+  const speakers = new Set<string>();
+  let latestPreachedAt = first.preachedAt;
+
+  for (const doc of matching) {
+    if (!coverImage && doc.coverImage) coverImage = doc.coverImage;
+    if (
+      !subtitle &&
+      doc.eventLabel?.trim() &&
+      doc.seriesTitle?.trim() &&
+      doc.eventLabel.trim().toLowerCase() !== doc.seriesTitle.trim().toLowerCase()
+    ) {
+      subtitle = doc.seriesTitle.trim();
+    }
+    if (doc.audioAsset?.storageKey) audioCount += 1;
+    totalDurationSec += doc.audioAsset?.durationSec ?? doc.durationSec ?? 0;
+    speakers.add(doc.speaker);
+    if (doc.preachedAt > latestPreachedAt) latestPreachedAt = doc.preachedAt;
+  }
+
+  return {
+    collection: {
+      slug: normalizedSlug,
+      title,
+      subtitle,
+      coverImage,
+      sermonCount: matching.length,
+      audioCount,
+      totalDurationSec,
+      speakers: Array.from(speakers),
+      latestPreachedAt: latestPreachedAt.toISOString(),
+    },
+    sermons: matching.map(serializeSermon),
   };
 }
 
@@ -887,17 +1098,31 @@ export async function deletePhoto(params: { photoId: string; audit: AuditActorCt
 export async function listHighlights(options: {
   publicOnly: boolean;
   featuredOnly?: boolean;
+  page?: number;
   limit?: number;
 }) {
   const filter: Record<string, unknown> = {};
   if (options.publicOnly) filter.status = 'published';
   if (options.featuredOnly) filter.featured = true;
 
-  const docs = await HighlightModel.find(filter)
-    .sort({ featured: -1, createdAt: -1 })
-    .limit(options.limit ?? 24);
+  const page = Math.max(1, options.page ?? 1);
+  const limit = Math.min(50, Math.max(1, options.limit ?? 24));
+  const skip = (page - 1) * limit;
 
-  return { items: docs.map(serializeHighlight) };
+  const [docs, total] = await Promise.all([
+    HighlightModel.find(filter).sort({ featured: -1, createdAt: -1 }).skip(skip).limit(limit),
+    HighlightModel.countDocuments(filter),
+  ]);
+
+  return {
+    items: docs.map(serializeHighlight),
+    pagination: {
+      page,
+      limit,
+      total,
+      pages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
 }
 
 export async function createHighlight(params: {

@@ -226,11 +226,11 @@ export function StickyAudioPlayerBar() {
             </div>
 
             {activeTrack.downloadUrl ? (
-              <ControlTooltip label="Download MP3" align="right">
+              <ControlTooltip label="Download audio" align="right">
                 <a
                   href={activeTrack.downloadUrl}
                   download
-                  title="Download MP3"
+                  title="Download audio"
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--brand-amber-bright)]/45 bg-[var(--brand-amber-bright)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--brand-amber-light)] transition-colors hover:bg-[var(--brand-amber-bright)]/25"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />

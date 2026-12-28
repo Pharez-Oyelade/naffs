@@ -11,10 +11,15 @@ import {
   GalleryPhotoBulkActionSchema,
   HighlightInputSchema,
   SermonInputSchema,
+  SermonListQuerySchema,
   hasPermission,
 } from '@naffs/shared';
 import { createApp } from '../src/app.js';
 import { SermonModel } from '../src/modules/media/media.model.js';
+import {
+  resolveSermonCollectionLabel,
+  slugifyCollectionLabel,
+} from '../src/modules/media/media.service.js';
 import {
   LocalDiskAudioStorageProvider,
   S3CompatibleAudioStorageProvider,
@@ -211,6 +216,28 @@ describe('Phase 6 Media Hub — Standardized MP3 Uploads, HTTP Range Streaming &
         section: 'Day 2 Morning',
       }).success,
     ).toBe(true);
+
+    // Server-side sermon pagination, sort & unified collection helpers
+    const parsedQuery = SermonListQuerySchema.parse({
+      page: '2',
+      limit: '12',
+      event: "GSC '26: Exceeding Great Army",
+      sort: 'oldest',
+    });
+    expect(parsedQuery.page).toBe(2);
+    expect(parsedQuery.limit).toBe(12);
+    expect(parsedQuery.sort).toBe('oldest');
+
+    expect(slugifyCollectionLabel("GSC '26: Exceeding Great Army")).toBe(
+      'gsc-26-exceeding-great-army',
+    );
+    expect(
+      resolveSermonCollectionLabel({
+        eventLabel: "GSC '26: Exceeding Great Army",
+        seriesTitle: 'Day 1',
+      }),
+    ).toBe("GSC '26: Exceeding Great Army");
+    expect(resolveSermonCollectionLabel({ seriesTitle: 'Campus Series' })).toBe('Campus Series');
 
     expect(
       HighlightInputSchema.safeParse({

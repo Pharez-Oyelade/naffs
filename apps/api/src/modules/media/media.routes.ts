@@ -40,10 +40,12 @@ import {
   getAlbumPhotosById,
   getAlbumWithPhotosBySlug,
   getHomepageMediaBundle,
+  getPublicSermonCollectionBySlug,
   getSermonBySlug,
   incrementSermonMetric,
   listAlbums,
   listHighlights,
+  listPublicSermonCollections,
   listSermons,
   serializeSermon,
   updateAlbum,
@@ -227,6 +229,16 @@ export function createPublicMediaRouter(deps: {
     });
   });
 
+  router.get('/media/collections', async (_req, res) => {
+    const result = await listPublicSermonCollections();
+    res.status(200).json(result);
+  });
+
+  router.get('/media/collections/:slug', async (req, res) => {
+    const result = await getPublicSermonCollectionBySlug(String(req.params.slug));
+    res.status(200).json(result);
+  });
+
   router.get('/media/albums', async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
@@ -241,8 +253,9 @@ export function createPublicMediaRouter(deps: {
 
   router.get('/media/highlights', async (req, res) => {
     const featuredOnly = req.query.featured === 'true';
+    const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
-    const result = await listHighlights({ publicOnly: true, featuredOnly, limit });
+    const result = await listHighlights({ publicOnly: true, featuredOnly, page, limit });
     res.status(200).json(result);
   });
 

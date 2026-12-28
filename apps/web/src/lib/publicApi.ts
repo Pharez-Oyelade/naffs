@@ -409,6 +409,13 @@ export interface PublicSermonItem {
   downloadCount: number;
 }
 
+export interface PublicPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+}
+
 export interface PublicSermonsPayload {
   items: PublicSermonItem[];
   facets: {
@@ -416,12 +423,29 @@ export interface PublicSermonsPayload {
     events?: string[];
     series: string[];
   };
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    pages: number;
-  };
+  pagination: PublicPaginationMeta;
+}
+
+export interface PublicSermonCollectionItem {
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  coverImage: CloudinaryAsset | null;
+  sermonCount: number;
+  audioCount: number;
+  totalDurationSec: number;
+  speakers: string[];
+  latestPreachedAt: string;
+}
+
+export interface PublicAlbumsPayload {
+  items: PublicAlbumItem[];
+  pagination: PublicPaginationMeta;
+}
+
+export interface PublicHighlightsPayload {
+  items: PublicHighlightItem[];
+  pagination: PublicPaginationMeta;
 }
 
 export interface PublicAlbumItem {
@@ -479,6 +503,7 @@ export async function getPublicSermons(params: {
   event?: string;
   series?: string;
   tag?: string;
+  sort?: 'newest' | 'oldest' | 'event' | 'most_played';
   page?: number;
   limit?: number;
 } = {}): Promise<PublicSermonsPayload> {
@@ -488,6 +513,7 @@ export async function getPublicSermons(params: {
   if (params.event?.trim()) qs.set('event', params.event.trim());
   if (params.series?.trim()) qs.set('series', params.series.trim());
   if (params.tag?.trim()) qs.set('tag', params.tag.trim());
+  if (params.sort && params.sort !== 'newest') qs.set('sort', params.sort);
   if (params.page && params.page > 1) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
 
@@ -502,9 +528,28 @@ export async function getPublicSermons(params: {
     data ?? {
       items: [],
       facets: { speakers: [], events: [], series: [] },
-      pagination: { page: params.page ?? 1, limit: params.limit ?? 20, total: 0, pages: 1 },
+      pagination: { page: params.page ?? 1, limit: params.limit ?? 12, total: 0, pages: 1 },
     }
   );
+}
+
+export async function getPublicSermonCollections(): Promise<PublicSermonCollectionItem[]> {
+  const data = await fetchPublicJson<{ items: PublicSermonCollectionItem[] }>(
+    '/media/collections',
+    ['public-media'],
+    30,
+  );
+  return data?.items ?? [];
+}
+
+export async function getPublicSermonCollectionBySlug(
+  slug: string,
+): Promise<{ collection: PublicSermonCollectionItem; sermons: PublicSermonItem[] } | null> {
+  const data = await fetchPublicJson<{
+    collection: PublicSermonCollectionItem;
+    sermons: PublicSermonItem[];
+  }>(`/media/collections/${encodeURIComponent(slug)}`, ['public-media'], 30);
+  return data ?? null;
 }
 
 export async function getPublicSermonBySlug(slug: string): Promise<PublicSermonItem | null> {
@@ -516,13 +561,28 @@ export async function getPublicSermonBySlug(slug: string): Promise<PublicSermonI
   return data?.sermon ?? null;
 }
 
-export async function getPublicAlbums(limit = 24): Promise<PublicAlbumItem[]> {
-  const data = await fetchPublicJson<{ items: PublicAlbumItem[] }>(
-    `/media/albums?limit=${limit}`,
+export async function getPublicAlbumsPage(params: {
+  page?: number;
+  limit?: number;
+} = {}): Promise<PublicAlbumsPayload> {
+  const page = Math.max(1, params.page ?? 1);
+  const limit = params.limit ?? 12;
+  const data = await fetchPublicJson<PublicAlbumsPayload>(
+    `/media/albums?page=${page}&limit=${limit}`,
     ['public-media'],
     30,
   );
-  return data?.items ?? [];
+  return (
+    data ?? {
+      items: [],
+      pagination: { page, limit, total: 0, pages: 1 },
+    }
+  );
+}
+
+export async function getPublicAlbums(limit = 24): Promise<PublicAlbumItem[]> {
+  const data = await getPublicAlbumsPage({ page: 1, limit });
+  return data.items;
 }
 
 export async function getPublicAlbumBySlug(
@@ -536,13 +596,28 @@ export async function getPublicAlbumBySlug(
   return data ?? null;
 }
 
-export async function getPublicHighlights(limit = 24): Promise<PublicHighlightItem[]> {
-  const data = await fetchPublicJson<{ items: PublicHighlightItem[] }>(
-    `/media/highlights?limit=${limit}`,
+export async function getPublicHighlightsPage(params: {
+  page?: number;
+  limit?: number;
+} = {}): Promise<PublicHighlightsPayload> {
+  const page = Math.max(1, params.page ?? 1);
+  const limit = params.limit ?? 12;
+  const data = await fetchPublicJson<PublicHighlightsPayload>(
+    `/media/highlights?page=${page}&limit=${limit}`,
     ['public-media'],
     30,
   );
-  return data?.items ?? [];
+  return (
+    data ?? {
+      items: [],
+      pagination: { page, limit, total: 0, pages: 1 },
+    }
+  );
+}
+
+export async function getPublicHighlights(limit = 24): Promise<PublicHighlightItem[]> {
+  const data = await getPublicHighlightsPage({ page: 1, limit });
+  return data.items;
 }
 
 export async function getPublicHomeMediaBundle(): Promise<PublicHomeMediaBundle> {

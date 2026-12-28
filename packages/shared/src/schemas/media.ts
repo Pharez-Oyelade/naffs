@@ -53,12 +53,16 @@ export const SermonInputSchema = z.object({
 
 export const SermonUpdateSchema = SermonInputSchema.partial();
 
+export const SERMON_SORT_OPTIONS = ['newest', 'oldest', 'event', 'most_played'] as const;
+export type SermonSortOption = (typeof SERMON_SORT_OPTIONS)[number];
+
 export const SermonListQuerySchema = PaginationQuerySchema.extend({
   q: z.string().trim().max(120).optional(),
   speaker: z.string().trim().max(120).optional(),
   event: z.string().trim().max(140).optional(),
   series: z.string().trim().max(120).optional(),
   tag: z.string().trim().max(40).optional(),
+  sort: z.enum(SERMON_SORT_OPTIONS).default('newest'),
   status: z.enum(MEDIA_STATUSES).optional(),
   featured: z
     .union([z.boolean(), z.enum(['true', 'false'])])

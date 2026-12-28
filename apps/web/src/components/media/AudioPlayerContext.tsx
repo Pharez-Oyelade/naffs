@@ -105,7 +105,7 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       void audio.play().catch(() => {
         setIsBuffering(false);
         setIsPlaying(false);
-        setError('Could not load audio stream. Check your connection and try again.');
+        setError('Unable to play this message. Check your connection and try again.');
       });
 
       // Populate Android / iOS / Desktop Media Session lock-screen metadata
@@ -296,7 +296,7 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
           setIsPlaying(false);
           setIsBuffering(false);
           if (activeTrack) {
-            setError('Audio stream interrupted. Tap play to reconnect.');
+            setError('Playback paused due to a connection drop. Tap play to continue.');
           }
         }}
       />

@@ -8,6 +8,7 @@ import {
   createSecurityHeadersMiddleware,
   fetchMetadataIsolation,
 } from './middleware/security.js';
+import { createAdminOverviewRouter } from './modules/admin/admin.overview.routes.js';
 import { createAuditRouter } from './modules/audit/audit.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createCheckInRouter } from './modules/checkin/checkin.routes.js';
@@ -90,6 +91,7 @@ export function createApp(deps: AppDependencies = {}): {
   app.use('/api/v1/webhooks', createPaystackWebhookRouter({ env, signer, emailProvider }));
 
   // Protected Admin API routes
+  app.use('/api/v1/admin/overview', createAdminOverviewRouter());
   app.use('/api/v1/admin/users', createUsersRouter({ env, emailProvider }));
   app.use('/api/v1/admin/orgs', createAdminOrgsRouter());
   app.use('/api/v1/admin/cms', createAdminCmsRouter());

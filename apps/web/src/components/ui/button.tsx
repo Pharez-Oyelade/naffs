@@ -10,7 +10,8 @@ const buttonVariants = cva(
         primary: 'bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy-soft)]',
         secondary:
           'border border-[var(--border-subtle)] bg-white text-[var(--text-primary)] hover:bg-[var(--surface-muted)]',
-        accent: 'bg-[#f59e0b] text-[#0b1f3a] hover:bg-[#fbbf24]',
+        accent:
+          'bg-[var(--brand-amber-bright)] text-[var(--brand-navy-deep)] hover:bg-[var(--brand-amber-light)]',
       },
     },
     defaultVariants: {

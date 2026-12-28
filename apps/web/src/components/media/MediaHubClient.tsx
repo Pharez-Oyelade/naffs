@@ -137,7 +137,9 @@ export function MediaHubClient({
   const { activeTrack, isPlaying, playTrack } = useAudioPlayer();
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
 
-  const hasLiveSermons = sermonsPagination.total > 0 || Boolean(initialFilters.q || initialFilters.speaker || initialFilters.event);
+  const hasLiveSermons =
+    sermonsPagination.total > 0 ||
+    Boolean(initialFilters.q || initialFilters.speaker || initialFilters.event);
   const hasLiveAlbums = albumsPagination.total > 0;
 
   const hasActiveFilterOrCustomSort =
@@ -238,8 +240,8 @@ export function MediaHubClient({
                 Messages, Photo Albums &amp; National Highlights
               </h1>
               <p className="mt-4 text-sm leading-relaxed text-white/80 sm:text-base">
-                Listen to messages from national gatherings, revisit congress and summit sessions,
-                and relive moments from fellowships across Nigeria.
+                Listen to messages from national gatherings, revisit congress sessions, and relive
+                moments from NaFFS events.
               </p>
             </div>
 
@@ -249,34 +251,32 @@ export function MediaHubClient({
               aria-label="Browse Media Hub"
               className="inline-flex flex-wrap gap-2 rounded-2xl border border-white/15 bg-white/5 p-1.5 backdrop-blur-sm"
             >
-              {(
-                [
-                  {
-                    id: 'sermons' as const,
-                    label: 'Sermons & Audio',
-                    count:
-                      sermonsPagination.total > 0
-                        ? sermonsPagination.total
-                        : PLACEHOLDER_SERMON_MESSAGES.length,
-                    icon: Headphones,
-                  },
-                  {
-                    id: 'gallery' as const,
-                    label: 'Photo Gallery',
-                    count:
-                      albumsPagination.total > 0
-                        ? albumsPagination.total
-                        : PLACEHOLDER_GALLERY_PHOTOS.length,
-                    icon: ImageIcon,
-                  },
-                  {
-                    id: 'highlights' as const,
-                    label: 'Highlights',
-                    count: highlightsPagination.total,
-                    icon: Sparkles,
-                  },
-                ]
-              ).map((tab) => {
+              {[
+                {
+                  id: 'sermons' as const,
+                  label: 'Sermons & Audio',
+                  count:
+                    sermonsPagination.total > 0
+                      ? sermonsPagination.total
+                      : PLACEHOLDER_SERMON_MESSAGES.length,
+                  icon: Headphones,
+                },
+                {
+                  id: 'gallery' as const,
+                  label: 'Photo Gallery',
+                  count:
+                    albumsPagination.total > 0
+                      ? albumsPagination.total
+                      : PLACEHOLDER_GALLERY_PHOTOS.length,
+                  icon: ImageIcon,
+                },
+                {
+                  id: 'highlights' as const,
+                  label: 'Highlights',
+                  count: highlightsPagination.total,
+                  icon: Sparkles,
+                },
+              ].map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
                 return (
@@ -576,8 +576,7 @@ export function MediaHubClient({
                               <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-[var(--text-secondary)]">
                                 <span className="inline-flex items-center gap-1 text-[var(--brand-navy)]">
                                   <Headphones className="h-3 w-3 text-[var(--brand-amber)]" />
-                                  {col.sermonCount}{' '}
-                                  {col.sermonCount === 1 ? 'Message' : 'Messages'}
+                                  {col.sermonCount} {col.sermonCount === 1 ? 'Message' : 'Messages'}
                                 </span>
                                 {totalDur ? (
                                   <span className="inline-flex items-center gap-1">
@@ -689,7 +688,9 @@ export function MediaHubClient({
                               {track ? (
                                 <div className="absolute bottom-3 left-3">
                                   <ControlTooltip
-                                    label={isCurrent && isPlaying ? 'Pause message' : 'Play message'}
+                                    label={
+                                      isCurrent && isPlaying ? 'Pause message' : 'Play message'
+                                    }
                                     align="left"
                                   >
                                     <button
@@ -700,7 +701,9 @@ export function MediaHubClient({
                                           ? `Pause ${sermon.title}`
                                           : `Play ${sermon.title}`
                                       }
-                                      title={isCurrent && isPlaying ? 'Pause message' : 'Play message'}
+                                      title={
+                                        isCurrent && isPlaying ? 'Pause message' : 'Play message'
+                                      }
                                       className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand-amber-bright)] text-[var(--brand-navy-deep)] shadow-lg transition-transform hover:scale-105"
                                     >
                                       {isCurrent && isPlaying ? (
@@ -910,8 +913,10 @@ export function MediaHubClient({
               <div className="space-y-5">
                 <p className="rounded-2xl border border-[var(--border-subtle)] bg-white px-5 py-4 text-sm text-[var(--text-secondary)]">
                   Previewing moments from{' '}
-                  <strong className="text-[var(--brand-navy)]">Global Students’ Congress ’25</strong>.
-                  Full photo albums from our gatherings will be added here soon.
+                  <strong className="text-[var(--brand-navy)]">
+                    Global Students’ Congress ’25
+                  </strong>
+                  . Full photo albums from our gatherings will be added here soon.
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {PLACEHOLDER_GALLERY_PHOTOS.map((photo) => (

@@ -6,30 +6,40 @@ import {
   Cloud,
   Download,
   ExternalLink,
+  FolderOpen,
   HardDrive,
   Headphones,
   Image as ImageIcon,
   Pencil,
   Plus,
+  Search,
   Sparkles,
   Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  buildCloudinaryImageUrl,
   hasPermission,
   type AudioAsset,
   type CloudinaryAsset,
   type MediaStatus,
   type RoleAssignment,
 } from '@naffs/shared';
+import {
+  AdminAlertBanner,
+  AdminPageHeader,
+  AdminSegmentedTabs,
+} from '@/components/admin/AdminUi';
 import { AlbumBulkPhotoManager } from '@/components/admin/AlbumBulkPhotoManager';
 import { CloudinaryImageField } from '@/components/admin/CloudinaryImageField';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ModalDialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiClientError, apiFetch } from '@/lib/api';
@@ -60,6 +70,16 @@ interface AudioUploadSlotResponse {
 }
 
 type AdminTab = 'sermons' | 'albums' | 'highlights';
+
+const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+
+function resolveThumbUrl(asset: CloudinaryAsset | null | undefined, width = 420): string | null {
+  if (!asset?.publicId) return null;
+  if (asset.publicId.startsWith('/') || /^https?:\/\//i.test(asset.publicId)) {
+    return asset.publicId;
+  }
+  return buildCloudinaryImageUrl(CLOUD_NAME, asset.publicId, { width });
+}
 
 function slugify(input: string): string {
   return input
@@ -148,7 +168,10 @@ function readLocalAudioDuration(file: File): Promise<number | undefined> {
       URL.revokeObjectURL(url);
     };
     audio.onloadedmetadata = () => {
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : undefined;
+      const dur =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? Math.round(audio.duration)
+          : undefined;
       cleanup();
       resolve(dur);
     };
@@ -207,6 +230,12 @@ const EMPTY_HIGHLIGHT_FORM = {
   coverImage: undefined as CloudinaryAsset | undefined,
 };
 
+const TEXTAREA_CLASS =
+  'mt-1.5 w-full rounded-xl border border-[#d4c7b8] bg-white px-3.5 py-2.5 text-sm text-[var(--text-primary)] transition-colors focus-visible:border-[var(--brand-navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-navy)]/20';
+
+const SELECT_CLASS =
+  'mt-1 w-full min-h-10 rounded-xl border border-[#d4c7b8] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--brand-navy)] focus-visible:border-[var(--brand-navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-navy)]/20';
+
 export function AdminMediaManager() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AdminTab>('sermons');
@@ -214,17 +243,22 @@ export function AdminMediaManager() {
     null,
   );
 
-  // Sermon editor state
+  // Sermon catalog filters + modal state
+  const [sermonSearch, setSermonSearch] = useState('');
+  const [sermonStatusFilter, setSermonStatusFilter] = useState<'all' | MediaStatus>('all');
+  const [sermonModalOpen, setSermonModalOpen] = useState(false);
   const [sermonForm, setSermonForm] = useState(EMPTY_SERMON_FORM);
   const [audioUploading, setAudioUploading] = useState(false);
   const [audioProgress, setAudioProgress] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
 
-  // Album & photo editor state
+  // Album modal & photo manager state
+  const [albumModalOpen, setAlbumModalOpen] = useState(false);
   const [albumForm, setAlbumForm] = useState(EMPTY_ALBUM_FORM);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
 
-  // Highlight editor state
+  // Highlight modal state
+  const [highlightModalOpen, setHighlightModalOpen] = useState(false);
   const [highlightForm, setHighlightForm] = useState(EMPTY_HIGHLIGHT_FORM);
 
   const { data: meData } = useQuery({
@@ -265,6 +299,24 @@ export function AdminMediaManager() {
     queryFn: () => apiFetch<{ items: PublicHighlightItem[] }>('/admin/media/highlights'),
   });
 
+  const sermons = useMemo(() => sermonsData?.items ?? [], [sermonsData?.items]);
+  const albums = useMemo(() => albumsData?.items ?? [], [albumsData?.items]);
+  const highlights = useMemo(() => highlightsData?.items ?? [], [highlightsData?.items]);
+
+  const filteredSermons = useMemo(() => {
+    const q = sermonSearch.trim().toLowerCase();
+    return sermons.filter((s) => {
+      if (sermonStatusFilter !== 'all' && s.status !== sermonStatusFilter) return false;
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.speaker.toLowerCase().includes(q) ||
+        (s.eventLabel ?? '').toLowerCase().includes(q) ||
+        (s.seriesTitle ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [sermons, sermonSearch, sermonStatusFilter]);
+
   /* --------------------------- MP3 Audio Uploader --------------------------- */
 
   async function handleAudioFileSelect(e: ChangeEvent<HTMLInputElement>) {
@@ -292,15 +344,14 @@ export function AdminMediaManager() {
     setAudioProgress(2);
 
     try {
-      // 1. Inspect audio duration locally in the browser before uploading
       const detectedDurationSec = await readLocalAudioDuration(file);
       const estimatedBitrate =
         detectedDurationSec && detectedDurationSec > 0
           ? Math.min(512, Math.max(16, Math.round((file.size * 8) / detectedDurationSec / 1000)))
           : undefined;
 
-      // 2. Request upload slot from Express API (S3 presigned PUT or local disk PUT)
-      const slugHint = sermonForm.slug.trim() || slugify(sermonForm.title || file.name.replace(/\.mp3$/i, ''));
+      const slugHint =
+        sermonForm.slug.trim() || slugify(sermonForm.title || file.name.replace(/\.mp3$/i, ''));
       const slot = await apiFetch<AudioUploadSlotResponse>('/admin/media/audio/sign-upload', {
         method: 'POST',
         body: JSON.stringify({
@@ -311,7 +362,6 @@ export function AdminMediaManager() {
         }),
       });
 
-      // 3. Stream MP3 directly to S3/R2/B2 or local dev endpoint with real progress
       await uploadWithProgress(
         slot.uploadUrl,
         file,
@@ -334,10 +384,6 @@ export function AdminMediaManager() {
           originalFileName: file.name,
         },
       }));
-      setFeedback({
-        tone: 'success',
-        text: `Uploaded ${file.name} (${formatBytes(file.size)}${detectedDurationSec ? ` · ${formatDuration(detectedDurationSec)}` : ''}) via ${slot.driver === 's3' ? 'S3/R2 Cloud' : 'Local Dev Disk'}. Save the sermon to publish.`,
-      });
     } catch (err) {
       setAudioError(err instanceof Error ? err.message : 'Failed to upload MP3 audio');
     } finally {
@@ -389,6 +435,8 @@ export function AdminMediaManager() {
     onSuccess: async ({ sermon }) => {
       setSermonForm(EMPTY_SERMON_FORM);
       setAudioProgress(0);
+      setAudioError(null);
+      setSermonModalOpen(false);
       setFeedback({ tone: 'success', text: `Saved sermon “${sermon.title}” (${sermon.status}).` });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'media', 'sermons'] });
       await revalidateMediaCache(['/', '/media', `/media/sermons/${sermon.slug}`]);
@@ -421,7 +469,7 @@ export function AdminMediaManager() {
         tone: 'success',
         text:
           sermon.status === 'published'
-            ? `Published “${sermon.title}” — it is now live on /media and the homepage.`
+            ? `Published “${sermon.title}” — now live on the Media Hub.`
             : `Moved “${sermon.title}” to ${sermon.status}.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'media', 'sermons'] });
@@ -469,10 +517,11 @@ export function AdminMediaManager() {
     },
     onSuccess: async ({ album }) => {
       setAlbumForm(EMPTY_ALBUM_FORM);
+      setAlbumModalOpen(false);
       setSelectedAlbumId(album.id);
       setFeedback({
         tone: 'success',
-        text: `Saved album “${album.title}” (${album.status}). Drop photos below to populate it.`,
+        text: `Saved album “${album.title}”. Upload photos below to populate it.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'media', 'albums'] });
       await revalidateMediaCache(['/', '/media', `/media/albums/${album.slug}`]);
@@ -549,6 +598,7 @@ export function AdminMediaManager() {
     },
     onSuccess: async () => {
       setHighlightForm(EMPTY_HIGHLIGHT_FORM);
+      setHighlightModalOpen(false);
       setFeedback({ tone: 'success', text: 'Highlight saved.' });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'media', 'highlights'] });
       await revalidateMediaCache(['/media']);
@@ -570,6 +620,15 @@ export function AdminMediaManager() {
     },
   });
 
+  /* ----------------------------- Modal Openers ------------------------------ */
+
+  function openNewSermon() {
+    setSermonForm(EMPTY_SERMON_FORM);
+    setAudioProgress(0);
+    setAudioError(null);
+    setSermonModalOpen(true);
+  }
+
   function startEditSermon(s: PublicSermonItem) {
     setSermonForm({
       id: s.id,
@@ -590,8 +649,13 @@ export function AdminMediaManager() {
       audioAsset: s.audioAsset ?? undefined,
       durationSec: s.durationSec ? String(s.durationSec) : '',
     });
-    setActiveTab('sermons');
-    setFeedback(null);
+    setAudioError(null);
+    setSermonModalOpen(true);
+  }
+
+  function openNewAlbum() {
+    setAlbumForm(EMPTY_ALBUM_FORM);
+    setAlbumModalOpen(true);
   }
 
   function startEditAlbum(a: PublicAlbumItem) {
@@ -607,9 +671,12 @@ export function AdminMediaManager() {
       status: a.status,
       coverImage: a.coverImage ?? undefined,
     });
-    setSelectedAlbumId(a.id);
-    setActiveTab('albums');
-    setFeedback(null);
+    setAlbumModalOpen(true);
+  }
+
+  function openNewHighlight() {
+    setHighlightForm(EMPTY_HIGHLIGHT_FORM);
+    setHighlightModalOpen(true);
   }
 
   function startEditHighlight(h: PublicHighlightItem) {
@@ -626,8 +693,7 @@ export function AdminMediaManager() {
       status: h.status,
       coverImage: h.coverImage,
     });
-    setActiveTab('highlights');
-    setFeedback(null);
+    setHighlightModalOpen(true);
   }
 
   function handleSermonSubmit(e: FormEvent) {
@@ -645,524 +711,188 @@ export function AdminMediaManager() {
     saveHighlightMutation.mutate();
   }
 
-  const sermons = sermonsData?.items ?? [];
-  const albums = albumsData?.items ?? [];
-  const highlights = highlightsData?.items ?? [];
+  const draftSermonCount = sermons.filter((s) => s.status === 'draft').length;
 
   return (
     <div className="space-y-6">
-      {/* Header & Storage Status Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-[var(--brand-amber)]">
-            Phase 6 · Media Hub
-          </p>
-          <h1 className="mt-1 font-serif text-2xl font-bold text-[var(--brand-navy)] sm:text-3xl">
-            Messages, Gallery &amp; Highlights
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Upload standardized MP3 teachings (HTTP Range streaming + optional downloads), manage photo
-            albums, and curate national highlights.
-          </p>
-        </div>
-
-        <Link
-          href="/media"
-          target="_blank"
-          className="inline-flex min-h-10 items-center gap-2 self-start rounded-lg border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)] sm:self-auto"
-        >
-          <span>View Public Media Hub</span>
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-      </div>
-
-      {/* Storage Drivers Strip */}
-      {storageStatus ? (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-white px-4 py-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--brand-navy)]">
-            {storageStatus.audioDriver === 's3' ? (
-              <Cloud className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            ) : (
-              <HardDrive className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
-            )}
-            Audio Storage:
-          </span>
-          <Badge tone={storageStatus.audioDriver === 's3' ? 'success' : 'warning'}>
-            {storageStatus.audioDriver === 's3'
-              ? 'S3 / R2 / B2 Cloud (Presigned PUT)'
-              : 'Local Dev Disk (Range 206 Enabled)'}
-          </Badge>
-          <span className="text-[var(--text-secondary)]">
-            Max MP3: {Math.round(storageStatus.audioMaxBytes / (1024 * 1024))} MB
-          </span>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
-          <span className="font-semibold text-[var(--brand-navy)]">Images:</span>
-          <Badge tone={storageStatus.cloudinaryConfigured ? 'success' : 'neutral'}>
-            {storageStatus.cloudinaryConfigured
-              ? 'Cloudinary CDN (f_auto,q_auto)'
-              : 'Local Dev Image Fallback'}
-          </Badge>
-        </div>
-      ) : null}
+      <AdminPageHeader
+        eyebrow="Media & Library"
+        title="Messages, Gallery & Highlights"
+        description="Publish MP3 teachings from national gatherings, upload and organize photo albums by session, and feature highlights."
+        actions={
+          <>
+            <Link
+              href="/media"
+              target="_blank"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+            >
+              <span>View Media Hub</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            {canWrite && activeTab === 'sermons' ? (
+              <Button onClick={openNewSermon}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Sermon
+              </Button>
+            ) : null}
+            {canWrite && activeTab === 'albums' ? (
+              <Button onClick={openNewAlbum}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Create Album
+              </Button>
+            ) : null}
+            {canWrite && activeTab === 'highlights' ? (
+              <Button onClick={openNewHighlight}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Highlight
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {feedback ? (
-        <div
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.tone === 'error'
-              ? 'border-red-200 bg-red-50 text-red-900'
-              : 'border-emerald-200 bg-emerald-50 text-emerald-900'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-bold underline"
-          >
-            Dismiss
-          </button>
-        </div>
+        <AdminAlertBanner
+          tone={feedback.tone}
+          text={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       ) : null}
 
-      {/* Section Tabs */}
-      <div
-        role="tablist"
-        aria-label="Media Hub sections"
-        className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3"
-      >
-        {(
-          [
-            { id: 'sermons', label: `Sermons & Audio (${sermons.length})`, icon: Headphones },
-            { id: 'albums', label: `Gallery Albums (${albums.length})`, icon: ImageIcon },
-            { id: 'highlights', label: `Highlights (${highlights.length})`, icon: Sparkles },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-                active
-                  ? 'bg-[var(--brand-navy)] text-white'
-                  : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-              }`}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Tabs + Storage Status */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <AdminSegmentedTabs
+          ariaLabel="Media Hub sections"
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            {
+              id: 'sermons',
+              label: 'Sermons & Audio',
+              count: sermons.length,
+              alertCount: draftSermonCount,
+              icon: Headphones,
+            },
+            {
+              id: 'albums',
+              label: 'Gallery Albums',
+              count: albums.length,
+              icon: ImageIcon,
+            },
+            {
+              id: 'highlights',
+              label: 'Highlights',
+              count: highlights.length,
+              icon: Sparkles,
+            },
+          ]}
+        />
+
+        {storageStatus ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--brand-navy)]">
+              {storageStatus.audioDriver === 's3' ? (
+                <Cloud className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+              ) : (
+                <HardDrive className="h-3.5 w-3.5 text-[var(--brand-amber)]" aria-hidden="true" />
+              )}
+              {storageStatus.audioDriver === 's3' ? 'Cloud Audio' : 'Local Audio'}
+            </span>
+            <span className="text-[var(--text-secondary)]">
+              · max {Math.round(storageStatus.audioMaxBytes / (1024 * 1024))} MB
+            </span>
+            <span aria-hidden="true" className="text-[var(--border-subtle)]">
+              |
+            </span>
+            <span className="font-medium text-[var(--text-secondary)]">
+              {storageStatus.cloudinaryConfigured ? 'Cloudinary Images' : 'Local Images'}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* ==================================================================== */}
-      {/* TAB 1: SERMONS & MP3 AUDIO                                           */}
+      {/* TAB 1: SERMONS CATALOG (FULL WIDTH)                                  */}
       {/* ==================================================================== */}
       {activeTab === 'sermons' ? (
-        <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-          {/* Sermon Form */}
-          <Card className="space-y-5 p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-[var(--brand-navy)]">
-                  {sermonForm.id ? 'Edit Sermon / Message' : 'Add New Sermon / Message'}
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  MP3 audio streams lazily via HTTP Range requests — zero preloading on public pages.
-                </p>
-              </div>
-              {sermonForm.id ? (
-                <Button
+        <Card className="space-y-4">
+          <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <Input
+                value={sermonSearch}
+                onChange={(e) => setSermonSearch(e.target.value)}
+                placeholder="Filter by title, speaker, or gathering…"
+                className="pl-10"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'published', 'draft', 'archived'] as const).map((st) => (
+                <button
+                  key={st}
                   type="button"
-                  variant="secondary"
-                  onClick={() => setSermonForm(EMPTY_SERMON_FORM)}
+                  onClick={() => setSermonStatusFilter(st)}
+                  className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                    sermonStatusFilter === st
+                      ? 'bg-[var(--brand-navy)] text-white'
+                      : 'border border-[var(--border-subtle)] bg-[var(--surface-ivory)] text-[var(--text-secondary)] hover:text-[var(--brand-navy)]'
+                  }`}
                 >
-                  New Sermon
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loadingSermons ? (
+            <p className="py-6 text-sm text-[var(--text-secondary)]">Loading sermons…</p>
+          ) : filteredSermons.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-8 text-center">
+              <Headphones
+                className="mx-auto h-8 w-8 text-[var(--brand-navy)]/35"
+                aria-hidden="true"
+              />
+              <p className="mt-2 font-semibold text-[var(--brand-navy)]">
+                {sermons.length === 0 ? 'No sermons uploaded yet' : 'No matching sermons'}
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                {sermons.length === 0
+                  ? 'Add your first MP3 teaching to publish it to the Media Hub and homepage.'
+                  : 'Try clearing your search or status filter.'}
+              </p>
+              {canWrite && sermons.length === 0 ? (
+                <Button className="mt-4" onClick={openNewSermon}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add First Sermon
                 </Button>
               ) : null}
             </div>
-
-            <form onSubmit={handleSermonSubmit} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Label htmlFor="sermon-title">Message Title *</Label>
-                  <Input
-                    id="sermon-title"
-                    required
-                    disabled={!canWrite}
-                    value={sermonForm.title}
-                    onChange={(e) => {
-                      const nextTitle = e.target.value;
-                      setSermonForm((prev) => ({
-                        ...prev,
-                        title: nextTitle,
-                        slug: prev.id ? prev.slug : slugify(nextTitle),
-                      }));
-                    }}
-                    placeholder="e.g. The Carrier of God's Greater Glory"
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-slug">URL Slug *</Label>
-                  <Input
-                    id="sermon-slug"
-                    required
-                    disabled={!canWrite}
-                    value={sermonForm.slug}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, slug: slugify(e.target.value) }))
-                    }
-                    placeholder="carrier-of-gods-greater-glory"
-                    className="mt-1 font-mono text-xs"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-speaker">Speaker *</Label>
-                  <Input
-                    id="sermon-speaker"
-                    required
-                    disabled={!canWrite}
-                    value={sermonForm.speaker}
-                    onChange={(e) => setSermonForm((prev) => ({ ...prev, speaker: e.target.value }))}
-                    placeholder="e.g. Apostle Tolu Agboola"
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-date">Date Preached *</Label>
-                  <Input
-                    id="sermon-date"
-                    type="date"
-                    required
-                    disabled={!canWrite}
-                    value={sermonForm.preachedAt}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, preachedAt: e.target.value }))
-                    }
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-event">
-                    Gathering / Collection (groups messages into an album)
-                  </Label>
-                  <Input
-                    id="sermon-event"
-                    disabled={!canWrite}
-                    value={sermonForm.eventLabel}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, eventLabel: e.target.value }))
-                    }
-                    placeholder="e.g. GSC '26: Exceeding Great Army"
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-series">Theme / Subtitle (optional)</Label>
-                  <Input
-                    id="sermon-series"
-                    disabled={!canWrite}
-                    value={sermonForm.seriesTitle}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, seriesTitle: e.target.value }))
-                    }
-                    placeholder="e.g. Day 2 Morning Session"
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="sermon-tags">Tags (comma-separated)</Label>
-                  <Input
-                    id="sermon-tags"
-                    disabled={!canWrite}
-                    value={sermonForm.tagsCsv}
-                    onChange={(e) => setSermonForm((prev) => ({ ...prev, tagsCsv: e.target.value }))}
-                    placeholder="revival, worship, leadership"
-                    className="mt-1"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <Label htmlFor="sermon-summary">Short Summary</Label>
-                  <textarea
-                    id="sermon-summary"
-                    rows={3}
-                    disabled={!canWrite}
-                    value={sermonForm.summary}
-                    onChange={(e) => setSermonForm((prev) => ({ ...prev, summary: e.target.value }))}
-                    placeholder="Two-sentence takeaway shown on cards and the featured banner..."
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-navy)]"
-                  />
-                </div>
-              </div>
-
-              {/* Standardized MP3 Audio Upload Panel */}
-              <fieldset className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-4">
-                <legend className="px-1 text-sm font-bold text-[var(--brand-navy)]">
-                  MP3 Audio File (Standardized Upload)
-                </legend>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  <strong>Encoding standard:</strong> Mono MP3, 64–96 kbps, 44.1 kHz (~28–42 MB per
-                  hour — crisp speech clarity and light on Nigerian campus 3G data).
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label
-                    htmlFor="sermon-mp3-input"
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-400 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)] ${
-                      !canWrite || audioUploading ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    {audioUploading
-                      ? `Uploading MP3… ${audioProgress}%`
-                      : sermonForm.audioAsset
-                        ? 'Replace MP3 File'
-                        : 'Select & Upload MP3'}
-                  </label>
-                  <input
-                    id="sermon-mp3-input"
-                    type="file"
-                    accept="audio/mpeg,.mp3"
-                    disabled={!canWrite || audioUploading}
-                    onChange={handleAudioFileSelect}
-                    className="visually-hidden"
-                  />
-
-                  {sermonForm.audioAsset ? (
-                    <button
-                      type="button"
-                      disabled={!canWrite}
-                      onClick={() =>
-                        setSermonForm((prev) => ({ ...prev, audioAsset: undefined }))
-                      }
-                      className="text-xs font-semibold text-red-800 underline"
-                    >
-                      Detach audio
-                    </button>
-                  ) : null}
-                </div>
-
-                {audioUploading ? (
-                  <div className="space-y-1">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full bg-[var(--brand-navy)] transition-all duration-150"
-                        style={{ width: `${audioProgress}%` }}
-                      />
-                    </div>
-                    <p className="text-xs font-medium text-[var(--text-secondary)]">
-                      Transferring MP3 ({audioProgress}%)…
-                    </p>
-                  </div>
-                ) : null}
-
-                {audioError ? (
-                  <p role="alert" className="text-xs font-semibold text-red-800">
-                    {audioError}
-                  </p>
-                ) : null}
-
-                {sermonForm.audioAsset ? (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
-                    <div className="flex flex-wrap items-center gap-2 font-semibold">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                      <span>
-                        {sermonForm.audioAsset.originalFileName || sermonForm.audioAsset.storageKey}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-emerald-900/80">
-                      Size: {formatBytes(sermonForm.audioAsset.sizeBytes)} · Duration:{' '}
-                      {formatDuration(
-                        sermonForm.audioAsset.durationSec ??
-                          (Number(sermonForm.durationSec) || undefined),
-                      )}
-                      {sermonForm.audioAsset.bitrateKbps
-                        ? ` · ~${sermonForm.audioAsset.bitrateKbps} kbps`
-                        : ''}{' '}
-                      · Driver: {sermonForm.audioAsset.storageDriver.toUpperCase()}
-                    </p>
-                    {sermonForm.id ? (
-                      <div className="mt-2.5">
-                        <audio
-                          controls
-                          preload="none"
-                          src={`/api/v1/admin/media/sermons/${sermonForm.id}/preview-stream`}
-                          className="h-9 w-full"
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="sermon-duration">Duration (seconds, auto-filled on MP3)</Label>
-                    <Input
-                      id="sermon-duration"
-                      type="number"
-                      min={1}
-                      disabled={!canWrite}
-                      value={sermonForm.durationSec}
-                      onChange={(e) =>
-                        setSermonForm((prev) => ({ ...prev, durationSec: e.target.value }))
-                      }
-                      placeholder="e.g. 2740"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="sermon-video">Optional Video Embed URL (YouTube/Vimeo)</Label>
-                    <Input
-                      id="sermon-video"
-                      type="url"
-                      disabled={!canWrite}
-                      value={sermonForm.videoEmbedUrl}
-                      onChange={(e) =>
-                        setSermonForm((prev) => ({ ...prev, videoEmbedUrl: e.target.value }))
-                      }
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              </fieldset>
-
-              {/* Cover Image */}
-              <CloudinaryImageField
-                label="Sermon Cover Image (optional)"
-                folder="sermons"
-                aspectHint="16:10 or 16:9 pulpit/session photo recommended (under 5 MB)."
-                value={sermonForm.coverImage}
-                onChange={(next) => setSermonForm((prev) => ({ ...prev, coverImage: next }))}
-              />
-
-              {/* Transcript / Study Notes */}
-              <div>
-                <Label htmlFor="sermon-transcript">Study Notes / Transcript (optional)</Label>
-                <textarea
-                  id="sermon-transcript"
-                  rows={4}
-                  disabled={!canWrite}
-                  value={sermonForm.transcript}
-                  onChange={(e) =>
-                    setSermonForm((prev) => ({ ...prev, transcript: e.target.value }))
-                  }
-                  placeholder="Key scripture references, outline points, or full message transcript..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-navy)]"
-                />
-              </div>
-
-              {/* Options & Publish Status */}
-              <div className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-white p-4 sm:grid-cols-3">
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
-                  <input
-                    type="checkbox"
-                    checked={sermonForm.allowDownload}
-                    disabled={!canWrite}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, allowDownload: e.target.checked }))
-                    }
-                    className="h-4 w-4 rounded border-slate-400"
-                  />
-                  Allow MP3 Download
-                </label>
-
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
-                  <input
-                    type="checkbox"
-                    checked={sermonForm.featured}
-                    disabled={!canWrite}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({ ...prev, featured: e.target.checked }))
-                    }
-                    className="h-4 w-4 rounded border-slate-400"
-                  />
-                  Feature on Homepage
-                </label>
-
-                <div>
-                  <Label htmlFor="sermon-status" className="text-xs">
-                    Visibility
-                  </Label>
-                  <select
-                    id="sermon-status"
-                    disabled={!canWrite}
-                    value={sermonForm.status}
-                    onChange={(e) =>
-                      setSermonForm((prev) => ({
-                        ...prev,
-                        status: e.target.value as MediaStatus,
-                      }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-navy)]"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="published" disabled={!canPublish}>
-                      Published {!canPublish ? '(Requires publish perm)' : ''}
-                    </option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="submit"
-                  disabled={!canWrite || audioUploading || saveSermonMutation.isPending}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {saveSermonMutation.isPending
-                    ? 'Saving…'
-                    : sermonForm.id
-                      ? 'Update Sermon'
-                      : 'Save Sermon'}
-                </Button>
-                {sermonForm.id ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setSermonForm(EMPTY_SERMON_FORM)}
-                  >
-                    Cancel Edit
-                  </Button>
-                ) : null}
-              </div>
-            </form>
-          </Card>
-
-          {/* Sermon Catalog List */}
-          <Card className="space-y-4 p-5 sm:p-6">
-            <h2 className="text-lg font-bold text-[var(--brand-navy)]">Uploaded Messages</h2>
-            {loadingSermons ? (
-              <p className="text-sm text-[var(--text-secondary)]">Loading sermons…</p>
-            ) : sermons.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-[var(--text-secondary)]">
-                No sermons uploaded yet. Upload your first MP3 teaching using the form on the left —
-                published messages automatically replace homepage placeholders.
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {sermons.map((s) => (
+          ) : (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {filteredSermons.map((s) => {
+                const thumbUrl = resolveThumbUrl(s.coverImage, 240);
+                return (
                   <li
                     key={s.id}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-3.5"
+                    className="flex flex-col gap-4 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3.5">
+                      {thumbUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={thumbUrl}
+                          alt={s.coverImage?.altText || s.title}
+                          className="h-16 w-24 shrink-0 rounded-xl border border-[var(--border-subtle)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] text-[var(--brand-navy)]/50">
+                          <Headphones className="h-6 w-6" aria-hidden="true" />
+                        </div>
+                      )}
+
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge
@@ -1178,7 +908,7 @@ export function AdminMediaManager() {
                           </Badge>
                           {s.featured ? (
                             <Badge tone="navy">
-                              <Star className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                              <Star className="h-3 w-3" aria-hidden="true" />
                               Featured
                             </Badge>
                           ) : null}
@@ -1187,17 +917,19 @@ export function AdminMediaManager() {
                               MP3 · {formatDuration(s.durationSec)} ({formatBytes(s.audioSizeBytes)})
                             </Badge>
                           ) : (
-                            <Badge tone="neutral">No MP3 yet</Badge>
+                            <Badge tone="neutral">No MP3 attached</Badge>
                           )}
                           {s.hasAudio && s.allowDownload ? (
                             <Badge tone="neutral">
-                              <Download className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                              DL On
+                              <Download className="h-3 w-3" aria-hidden="true" />
+                              Downloadable
                             </Badge>
                           ) : null}
                         </div>
 
-                        <p className="mt-2 truncate font-bold text-[var(--brand-navy)]">{s.title}</p>
+                        <p className="mt-1.5 truncate font-serif text-base font-bold text-[var(--brand-navy)]">
+                          {s.title}
+                        </p>
                         <p className="text-xs text-[var(--text-secondary)]">
                           {s.speaker}
                           {s.eventLabel ? ` · ${s.eventLabel}` : ''} ·{' '}
@@ -1206,535 +938,972 @@ export function AdminMediaManager() {
                             day: 'numeric',
                             year: 'numeric',
                           })}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                          Plays: {s.playCount} · Downloads: {s.downloadCount}
+                          {' · '}
+                          <span className="tabular-nums">
+                            {s.playCount} plays, {s.downloadCount} downloads
+                          </span>
                         </p>
                       </div>
+                    </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {canPublish ? (
-                          <button
-                            type="button"
-                            disabled={toggleSermonStatusMutation.isPending}
-                            onClick={() =>
-                              toggleSermonStatusMutation.mutate({
-                                id: s.id,
-                                slug: s.slug,
-                                nextStatus: s.status === 'published' ? 'draft' : 'published',
-                              })
-                            }
-                            className={`inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                              s.status === 'published'
-                                ? 'border border-slate-300 bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-                                : 'bg-emerald-700 text-white hover:bg-emerald-800'
-                            }`}
-                          >
-                            {s.status === 'published' ? 'Unpublish' : 'Publish'}
-                          </button>
-                        ) : null}
+                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                      {canPublish ? (
                         <button
                           type="button"
-                          onClick={() => startEditSermon(s)}
-                          aria-label={`Edit ${s.title}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+                          disabled={toggleSermonStatusMutation.isPending}
+                          onClick={() =>
+                            toggleSermonStatusMutation.mutate({
+                              id: s.id,
+                              slug: s.slug,
+                              nextStatus: s.status === 'published' ? 'draft' : 'published',
+                            })
+                          }
+                          className={`inline-flex h-9 cursor-pointer items-center rounded-xl px-3 text-xs font-bold transition-colors ${
+                            s.status === 'published'
+                              ? 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
+                              : 'bg-emerald-700 text-white hover:bg-emerald-800'
+                          }`}
                         >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          {s.status === 'published' ? 'Unpublish' : 'Publish'}
                         </button>
-                        {canWrite ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete sermon “${s.title}”?`)) {
-                                deleteSermonMutation.mutate(s.id);
-                              }
-                            }}
-                            aria-label={`Delete ${s.title}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      ) : null}
-
-      {/* ==================================================================== */}
-      {/* TAB 2: GALLERY ALBUMS & PHOTOS                                       */}
-      {/* ==================================================================== */}
-      {activeTab === 'albums' ? (
-        <div className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-            <Card className="space-y-4 p-5 sm:p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[var(--brand-navy)]">
-                  {albumForm.id ? 'Edit Photo Album' : 'Create Gallery Album'}
-                </h2>
-                {albumForm.id ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setAlbumForm(EMPTY_ALBUM_FORM)}
-                  >
-                    New Album
-                  </Button>
-                ) : null}
-              </div>
-
-              <form onSubmit={handleAlbumSubmit} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="album-title">Album Title *</Label>
-                    <Input
-                      id="album-title"
-                      required
-                      disabled={!canWrite}
-                      value={albumForm.title}
-                      onChange={(e) => {
-                        const t = e.target.value;
-                        setAlbumForm((prev) => ({
-                          ...prev,
-                          title: t,
-                          slug: prev.id ? prev.slug : slugify(t),
-                        }));
-                      }}
-                      placeholder="e.g. Global Students' Congress 2026"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="album-slug">URL Slug *</Label>
-                    <Input
-                      id="album-slug"
-                      required
-                      disabled={!canWrite}
-                      value={albumForm.slug}
-                      onChange={(e) =>
-                        setAlbumForm((prev) => ({ ...prev, slug: slugify(e.target.value) }))
-                      }
-                      className="mt-1 font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="album-date">Event Date</Label>
-                    <Input
-                      id="album-date"
-                      type="date"
-                      disabled={!canWrite}
-                      value={albumForm.date}
-                      onChange={(e) => setAlbumForm((prev) => ({ ...prev, date: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="album-event">Event Label</Label>
-                    <Input
-                      id="album-event"
-                      disabled={!canWrite}
-                      value={albumForm.eventLabel}
-                      onChange={(e) =>
-                        setAlbumForm((prev) => ({ ...prev, eventLabel: e.target.value }))
-                      }
-                      placeholder="e.g. National Camp Grounds, Ogun State"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="album-sections">
-                      Sections (optional, comma-separated in chronological order)
-                    </Label>
-                    <Input
-                      id="album-sections"
-                      disabled={!canWrite}
-                      value={albumForm.sectionsCsv}
-                      onChange={(e) =>
-                        setAlbumForm((prev) => ({ ...prev, sectionsCsv: e.target.value }))
-                      }
-                      placeholder="e.g. Day 1 Morning, Day 1 Night, Day 2 Morning"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="album-desc">Description</Label>
-                    <textarea
-                      id="album-desc"
-                      rows={2}
-                      disabled={!canWrite}
-                      value={albumForm.description}
-                      onChange={(e) =>
-                        setAlbumForm((prev) => ({ ...prev, description: e.target.value }))
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-
-                <CloudinaryImageField
-                  label="Album Cover Image (optional — auto-fills from first uploaded photo)"
-                  folder="gallery"
-                  value={albumForm.coverImage}
-                  onChange={(next) => setAlbumForm((prev) => ({ ...prev, coverImage: next }))}
-                />
-
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
-                    <input
-                      type="checkbox"
-                      checked={albumForm.featured}
-                      disabled={!canWrite}
-                      onChange={(e) =>
-                        setAlbumForm((prev) => ({ ...prev, featured: e.target.checked }))
-                      }
-                      className="h-4 w-4 rounded"
-                    />
-                    Featured Album
-                  </label>
-                  <select
-                    aria-label="Album status"
-                    disabled={!canWrite}
-                    value={albumForm.status}
-                    onChange={(e) =>
-                      setAlbumForm((prev) => ({
-                        ...prev,
-                        status: e.target.value as MediaStatus,
-                      }))
-                    }
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--brand-navy)]"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="published" disabled={!canPublish}>
-                      Published
-                    </option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-
-                <Button type="submit" disabled={!canWrite || saveAlbumMutation.isPending}>
-                  {saveAlbumMutation.isPending
-                    ? 'Saving…'
-                    : albumForm.id
-                      ? 'Update Album'
-                      : 'Create Album'}
-                </Button>
-              </form>
-            </Card>
-
-            {/* Existing Albums List */}
-            <Card className="space-y-4 p-5 sm:p-6">
-              <h2 className="text-lg font-bold text-[var(--brand-navy)]">Albums</h2>
-              {loadingAlbums ? (
-                <p className="text-sm text-[var(--text-secondary)]">Loading albums…</p>
-              ) : albums.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-[var(--text-secondary)]">
-                  No photo albums yet. Create one to start adding gallery photography.
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {albums.map((a) => {
-                    const isSelected = selectedAlbumId === a.id;
-                    return (
-                      <li
-                        key={a.id}
-                        className={`rounded-xl border p-3.5 transition-colors ${
-                          isSelected
-                            ? 'border-[var(--brand-navy)] bg-[var(--surface-muted)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--surface-ivory)]'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedAlbumId(a.id)}
-                            className="min-w-0 flex-1 text-left"
-                          >
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge tone={a.status === 'published' ? 'success' : 'warning'}>
-                                {a.status}
-                              </Badge>
-                              <Badge tone="neutral">{a.photoCount} photos</Badge>
-                              {(a.sections?.length ?? 0) > 0 ? (
-                                <Badge tone="neutral">{a.sections.length} sections</Badge>
-                              ) : null}
-                            </div>
-                            <p className="mt-1.5 font-bold text-[var(--brand-navy)]">{a.title}</p>
-                            <p className="text-xs text-[var(--text-secondary)]">
-                              Click to bulk upload &amp; organize photos
-                            </p>
-                          </button>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {canPublish ? (
-                              <button
-                                type="button"
-                                disabled={toggleAlbumStatusMutation.isPending}
-                                onClick={() =>
-                                  toggleAlbumStatusMutation.mutate({
-                                    id: a.id,
-                                    slug: a.slug,
-                                    nextStatus: a.status === 'published' ? 'draft' : 'published',
-                                  })
-                                }
-                                className={`inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                                  a.status === 'published'
-                                    ? 'border border-slate-300 bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-                                    : 'bg-emerald-700 text-white hover:bg-emerald-800'
-                                }`}
-                              >
-                                {a.status === 'published' ? 'Unpublish' : 'Publish'}
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => startEditAlbum(a)}
-                              aria-label={`Edit ${a.title}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-[var(--brand-navy)]"
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                            {canWrite ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (window.confirm(`Delete album “${a.title}” and its photos?`)) {
-                                    deleteAlbumMutation.mutate(a.id);
-                                  }
-                                }}
-                                aria-label={`Delete ${a.title}`}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Card>
-          </div>
-
-          {/* Selected Album Bulk Photo & Section Manager */}
-          {selectedAlbumId && selectedAlbumPhotosData ? (
-            <AlbumBulkPhotoManager
-              key={selectedAlbumPhotosData.album.id}
-              album={selectedAlbumPhotosData.album}
-              photos={selectedAlbumPhotosData.photos}
-              canWrite={canWrite}
-              onFeedback={setFeedback}
-              onRevalidate={(slug) => revalidateMediaCache(['/', '/media', `/media/albums/${slug}`])}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* ==================================================================== */}
-      {/* TAB 3: HIGHLIGHTS                                                    */}
-      {/* ==================================================================== */}
-      {activeTab === 'highlights' ? (
-        <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-          <Card className="space-y-4 p-5 sm:p-6">
-            <h2 className="text-lg font-bold text-[var(--brand-navy)]">
-              {highlightForm.id ? 'Edit Highlight' : 'Create Highlight'}
-            </h2>
-            <form onSubmit={handleHighlightSubmit} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Label htmlFor="hl-title">Headline *</Label>
-                  <Input
-                    id="hl-title"
-                    required
-                    disabled={!canWrite}
-                    value={highlightForm.title}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({ ...prev, title: e.target.value }))
-                    }
-                    placeholder="e.g. Over 1,200 Students Gathered in Worship at GSC '26"
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="hl-kind">Highlight Type</Label>
-                  <select
-                    id="hl-kind"
-                    disabled={!canWrite}
-                    value={highlightForm.kind}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({
-                        ...prev,
-                        kind: e.target.value as 'video_clip' | 'photo_spotlight' | 'quote_recap',
-                      }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="photo_spotlight">Photo Spotlight</option>
-                    <option value="video_clip">Video Clip</option>
-                    <option value="quote_recap">Quote Recap</option>
-                  </select>
-                </div>
-                <div>
-                  <Label htmlFor="hl-event">Event Label</Label>
-                  <Input
-                    id="hl-event"
-                    disabled={!canWrite}
-                    value={highlightForm.eventLabel}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({ ...prev, eventLabel: e.target.value }))
-                    }
-                    placeholder="Global Students' Congress"
-                    className="mt-1"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Label htmlFor="hl-quote">Quote / Recap Text</Label>
-                  <textarea
-                    id="hl-quote"
-                    rows={2}
-                    disabled={!canWrite}
-                    value={highlightForm.quoteText}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({ ...prev, quoteText: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Label htmlFor="hl-video">Video URL (for Video Clips)</Label>
-                  <Input
-                    id="hl-video"
-                    type="url"
-                    disabled={!canWrite}
-                    value={highlightForm.videoEmbedUrl}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({ ...prev, videoEmbedUrl: e.target.value }))
-                    }
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    className="mt-1"
-                  />
-                </div>
-              </div>
-
-              <CloudinaryImageField
-                label="Highlight Cover Image"
-                folder="gallery"
-                required
-                value={highlightForm.coverImage}
-                onChange={(next) => setHighlightForm((prev) => ({ ...prev, coverImage: next }))}
-              />
-
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
-                  <input
-                    type="checkbox"
-                    checked={highlightForm.featured}
-                    disabled={!canWrite}
-                    onChange={(e) =>
-                      setHighlightForm((prev) => ({ ...prev, featured: e.target.checked }))
-                    }
-                    className="h-4 w-4 rounded"
-                  />
-                  Featured Highlight
-                </label>
-                <select
-                  aria-label="Highlight status"
-                  disabled={!canWrite}
-                  value={highlightForm.status}
-                  onChange={(e) =>
-                    setHighlightForm((prev) => ({
-                      ...prev,
-                      status: e.target.value as MediaStatus,
-                    }))
-                  }
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--brand-navy)]"
-                >
-                  <option value="draft">Draft</option>
-                  <option value="published" disabled={!canPublish}>
-                    Published
-                  </option>
-                  <option value="archived">Archived</option>
-                </select>
-              </div>
-
-              <div className="flex gap-2">
-                <Button type="submit" disabled={!canWrite || saveHighlightMutation.isPending}>
-                  {saveHighlightMutation.isPending ? 'Saving…' : 'Save Highlight'}
-                </Button>
-                {highlightForm.id ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setHighlightForm(EMPTY_HIGHLIGHT_FORM)}
-                  >
-                    Cancel
-                  </Button>
-                ) : null}
-              </div>
-            </form>
-          </Card>
-
-          <Card className="space-y-4 p-5 sm:p-6">
-            <h2 className="text-lg font-bold text-[var(--brand-navy)]">Highlights</h2>
-            {loadingHighlights ? (
-              <p className="text-sm text-[var(--text-secondary)]">Loading highlights…</p>
-            ) : highlights.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-[var(--text-secondary)]">
-                No highlights created yet.
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {highlights.map((h) => (
-                  <li
-                    key={h.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-3.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge tone={h.status === 'published' ? 'success' : 'warning'}>
-                          {h.status}
-                        </Badge>
-                        <Badge tone="neutral">{h.kind.replace('_', ' ')}</Badge>
-                      </div>
-                      <p className="mt-1.5 font-bold text-[var(--brand-navy)]">{h.title}</p>
-                      {h.quoteText ? (
-                        <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
-                          {h.quoteText}
-                        </p>
                       ) : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => startEditHighlight(h)}
-                        aria-label={`Edit ${h.title}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-[var(--brand-navy)]"
+                        onClick={() => startEditSermon(s)}
+                        aria-label={`Edit ${s.title}`}
+                        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-white text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
                       >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
                       {canWrite ? (
                         <button
                           type="button"
-                          onClick={() => deleteHighlightMutation.mutate(h.id)}
-                          aria-label={`Delete ${h.title}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700"
+                          onClick={() => {
+                            if (window.confirm(`Delete sermon “${s.title}”?`)) {
+                              deleteSermonMutation.mutate(s.id);
+                            }
+                          }}
+                          aria-label={`Delete ${s.title}`}
+                          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       ) : null}
                     </div>
                   </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      ) : null}
+
+      {/* ==================================================================== */}
+      {/* TAB 2: GALLERY ALBUMS GRID + FULL-WIDTH BULK PHOTO MANAGER           */}
+      {/* ==================================================================== */}
+      {activeTab === 'albums' ? (
+        <div className="space-y-6">
+          {loadingAlbums ? (
+            <Card>
+              <p className="text-sm text-[var(--text-secondary)]">Loading photo albums…</p>
+            </Card>
+          ) : albums.length === 0 ? (
+            <Card className="p-8 text-center">
+              <ImageIcon
+                className="mx-auto h-8 w-8 text-[var(--brand-navy)]/35"
+                aria-hidden="true"
+              />
+              <p className="mt-2 font-semibold text-[var(--brand-navy)]">No photo albums yet</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Create an album for a national event or campus gathering, then drag and drop photos in bulk.
+              </p>
+              {canWrite ? (
+                <Button className="mt-4" onClick={openNewAlbum}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Create First Album
+                </Button>
+              ) : null}
+            </Card>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {albums.map((a) => {
+                const isSelected = selectedAlbumId === a.id;
+                const coverUrl = resolveThumbUrl(a.coverImage, 480);
+                return (
+                  <div
+                    key={a.id}
+                    className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-2xs transition-all ${
+                      isSelected
+                        ? 'border-[var(--brand-navy)] ring-2 ring-[var(--brand-navy)]/20'
+                        : 'border-[var(--border-subtle)] hover:border-[var(--brand-navy)]/35'
+                    }`}
+                  >
+                    <div className="relative aspect-[16/9] w-full bg-[var(--surface-muted)]">
+                      {coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={coverUrl}
+                          alt={a.coverImage?.altText || a.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[var(--brand-navy)]/35">
+                          <ImageIcon className="h-10 w-10" aria-hidden="true" />
+                        </div>
+                      )}
+                      <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                        <Badge tone={a.status === 'published' ? 'success' : 'warning'}>
+                          {a.status}
+                        </Badge>
+                        <Badge tone="neutral">{a.photoCount} photos</Badge>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <h3 className="font-serif text-base font-bold text-[var(--brand-navy)]">
+                          {a.title}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          {a.eventLabel || 'National Gallery'}
+                          {(a.sections?.length ?? 0) > 0
+                            ? ` · ${a.sections.length} section${a.sections.length === 1 ? '' : 's'}`
+                            : ''}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                        <Button
+                          variant={isSelected ? 'primary' : 'secondary'}
+                          className="min-h-9 px-3 py-1 text-xs"
+                          onClick={() => setSelectedAlbumId(isSelected ? null : a.id)}
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isSelected ? 'Managing Photos' : 'Manage Photos'}
+                        </Button>
+
+                        <div className="flex items-center gap-1.5">
+                          {canPublish ? (
+                            <button
+                              type="button"
+                              disabled={toggleAlbumStatusMutation.isPending}
+                              onClick={() =>
+                                toggleAlbumStatusMutation.mutate({
+                                  id: a.id,
+                                  slug: a.slug,
+                                  nextStatus: a.status === 'published' ? 'draft' : 'published',
+                                })
+                              }
+                              className={`inline-flex h-9 cursor-pointer items-center rounded-xl px-2.5 text-xs font-bold ${
+                                a.status === 'published'
+                                  ? 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
+                                  : 'bg-emerald-700 text-white hover:bg-emerald-800'
+                              }`}
+                            >
+                              {a.status === 'published' ? 'Unpublish' : 'Publish'}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => startEditAlbum(a)}
+                            aria-label={`Edit ${a.title}`}
+                            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-white text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          {canWrite ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Delete album “${a.title}” and its photos?`)) {
+                                  deleteAlbumMutation.mutate(a.id);
+                                }
+                              }}
+                              aria-label={`Delete ${a.title}`}
+                              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Selected Album Bulk Photo & Section Manager */}
+          {selectedAlbumId && selectedAlbumPhotosData ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--brand-amber)]">
+                  Active Album Photo Manager · {selectedAlbumPhotosData.album.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAlbumId(null)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--brand-navy)]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Close Photo Manager
+                </button>
+              </div>
+              <AlbumBulkPhotoManager
+                key={selectedAlbumPhotosData.album.id}
+                album={selectedAlbumPhotosData.album}
+                photos={selectedAlbumPhotosData.photos}
+                canWrite={canWrite}
+                onFeedback={setFeedback}
+                onRevalidate={(slug) =>
+                  revalidateMediaCache(['/', '/media', `/media/albums/${slug}`])
+                }
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
+
+      {/* ==================================================================== */}
+      {/* TAB 3: HIGHLIGHTS GRID (FULL WIDTH)                                  */}
+      {/* ==================================================================== */}
+      {activeTab === 'highlights' ? (
+        loadingHighlights ? (
+          <Card>
+            <p className="text-sm text-[var(--text-secondary)]">Loading highlights…</p>
+          </Card>
+        ) : highlights.length === 0 ? (
+          <Card className="p-8 text-center">
+            <Sparkles
+              className="mx-auto h-8 w-8 text-[var(--brand-navy)]/35"
+              aria-hidden="true"
+            />
+            <p className="mt-2 font-semibold text-[var(--brand-navy)]">No highlights created yet</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Curate photo spotlights, short video clips, and memorable quotes from national gatherings.
+            </p>
+            {canWrite ? (
+              <Button className="mt-4" onClick={openNewHighlight}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add First Highlight
+              </Button>
+            ) : null}
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {highlights.map((h) => {
+              const coverUrl = resolveThumbUrl(h.coverImage, 480);
+              return (
+                <div
+                  key={h.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white shadow-2xs"
+                >
+                  {coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={coverUrl}
+                      alt={h.coverImage.altText || h.title}
+                      className="aspect-[16/9] w-full object-cover"
+                    />
+                  ) : null}
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge tone={h.status === 'published' ? 'success' : 'warning'}>
+                          {h.status}
+                        </Badge>
+                        <Badge tone="neutral">{h.kind.replace('_', ' ')}</Badge>
+                      </div>
+                      <h3 className="mt-2 font-serif text-base font-bold text-[var(--brand-navy)]">
+                        {h.title}
+                      </h3>
+                      {h.quoteText ? (
+                        <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                          {h.quoteText}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="mt-4 flex items-center justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => startEditHighlight(h)}
+                        aria-label={`Edit ${h.title}`}
+                        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-white text-[var(--brand-navy)] hover:bg-[var(--surface-muted)]"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      {canWrite ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Delete highlight “${h.title}”?`)) {
+                              deleteHighlightMutation.mutate(h.id);
+                            }
+                          }}
+                          aria-label={`Delete ${h.title}`}
+                          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : null}
+
+      {/* ==================================================================== */}
+      {/* MODAL 1: ADD / EDIT SERMON                                           */}
+      {/* ==================================================================== */}
+      <ModalDialog
+        open={sermonModalOpen}
+        onClose={() => setSermonModalOpen(false)}
+        size="xl"
+        title={sermonForm.id ? 'Edit Sermon / Message' : 'Add New Sermon / Message'}
+        description="Attach an MP3 recording, speaker details, and gathering name so students can listen or download."
+      >
+        <form onSubmit={handleSermonSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Label htmlFor="sermon-title">Message Title *</Label>
+              <Input
+                id="sermon-title"
+                required
+                disabled={!canWrite}
+                value={sermonForm.title}
+                onChange={(e) => {
+                  const nextTitle = e.target.value;
+                  setSermonForm((prev) => ({
+                    ...prev,
+                    title: nextTitle,
+                    slug: prev.id ? prev.slug : slugify(nextTitle),
+                  }));
+                }}
+                placeholder="e.g. The Carrier of God's Greater Glory"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-slug">URL Slug *</Label>
+              <Input
+                id="sermon-slug"
+                required
+                disabled={!canWrite}
+                value={sermonForm.slug}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, slug: slugify(e.target.value) }))
+                }
+                placeholder="carrier-of-gods-greater-glory"
+                className="mt-1 font-mono text-xs"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-speaker">Speaker *</Label>
+              <Input
+                id="sermon-speaker"
+                required
+                disabled={!canWrite}
+                value={sermonForm.speaker}
+                onChange={(e) => setSermonForm((prev) => ({ ...prev, speaker: e.target.value }))}
+                placeholder="e.g. Apostle Tolu Agboola"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-date">Date Preached *</Label>
+              <Input
+                id="sermon-date"
+                type="date"
+                required
+                disabled={!canWrite}
+                value={sermonForm.preachedAt}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, preachedAt: e.target.value }))
+                }
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-event">Gathering / Collection (groups into an album)</Label>
+              <Input
+                id="sermon-event"
+                disabled={!canWrite}
+                value={sermonForm.eventLabel}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, eventLabel: e.target.value }))
+                }
+                placeholder="e.g. GSC '26: Exceeding Great Army"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-series">Session / Subtitle (optional)</Label>
+              <Input
+                id="sermon-series"
+                disabled={!canWrite}
+                value={sermonForm.seriesTitle}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, seriesTitle: e.target.value }))
+                }
+                placeholder="e.g. Day 2 Morning Session"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="sermon-tags">Tags (comma-separated)</Label>
+              <Input
+                id="sermon-tags"
+                disabled={!canWrite}
+                value={sermonForm.tagsCsv}
+                onChange={(e) => setSermonForm((prev) => ({ ...prev, tagsCsv: e.target.value }))}
+                placeholder="revival, worship, leadership"
+                className="mt-1"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <Label htmlFor="sermon-summary">Short Summary</Label>
+              <textarea
+                id="sermon-summary"
+                rows={2}
+                disabled={!canWrite}
+                value={sermonForm.summary}
+                onChange={(e) => setSermonForm((prev) => ({ ...prev, summary: e.target.value }))}
+                placeholder="Two-sentence takeaway shown on cards and the featured banner…"
+                className={TEXTAREA_CLASS}
+              />
+            </div>
+          </div>
+
+          {/* Standardized MP3 Audio Upload Panel */}
+          <fieldset className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-4">
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--brand-navy)]">
+              MP3 Audio Recording
+            </legend>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Recommended: Mono MP3 at 64–96 kbps (~28–42 MB per hour) for crisp speech and fast
+              playback on mobile data.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="sermon-mp3-input"
+                className={`inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d4c7b8] bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-navy)] hover:bg-[var(--surface-muted)] ${
+                  !canWrite || audioUploading ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                }`}
+              >
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                {audioUploading
+                  ? `Uploading MP3… ${audioProgress}%`
+                  : sermonForm.audioAsset
+                    ? 'Replace MP3 File'
+                    : 'Select & Upload MP3'}
+              </label>
+              <input
+                id="sermon-mp3-input"
+                type="file"
+                accept="audio/mpeg,.mp3"
+                disabled={!canWrite || audioUploading}
+                onChange={handleAudioFileSelect}
+                className="visually-hidden"
+              />
+
+              {sermonForm.audioAsset ? (
+                <button
+                  type="button"
+                  disabled={!canWrite}
+                  onClick={() => setSermonForm((prev) => ({ ...prev, audioAsset: undefined }))}
+                  className="text-xs font-semibold text-red-800 underline"
+                >
+                  Detach audio
+                </button>
+              ) : null}
+            </div>
+
+            {audioUploading ? (
+              <div className="space-y-1">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                  <div
+                    className="h-full bg-[var(--brand-navy)] transition-all duration-150"
+                    style={{ width: `${audioProgress}%` }}
+                  />
+                </div>
+                <p className="text-xs font-medium text-[var(--text-secondary)]">
+                  Uploading MP3 ({audioProgress}%)…
+                </p>
+              </div>
+            ) : null}
+
+            {audioError ? (
+              <p role="alert" className="text-xs font-semibold text-red-800">
+                {audioError}
+              </p>
+            ) : null}
+
+            {sermonForm.audioAsset ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                <div className="flex flex-wrap items-center gap-2 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                  <span>
+                    {sermonForm.audioAsset.originalFileName || sermonForm.audioAsset.storageKey}
+                  </span>
+                </div>
+                <p className="mt-1 text-emerald-900/80">
+                  Size: {formatBytes(sermonForm.audioAsset.sizeBytes)} · Duration:{' '}
+                  {formatDuration(
+                    sermonForm.audioAsset.durationSec ??
+                      (Number(sermonForm.durationSec) || undefined),
+                  )}
+                  {sermonForm.audioAsset.bitrateKbps
+                    ? ` · ~${sermonForm.audioAsset.bitrateKbps} kbps`
+                    : ''}
+                </p>
+                {sermonForm.id ? (
+                  <div className="mt-2.5">
+                    <audio
+                      controls
+                      preload="none"
+                      src={`/api/v1/admin/media/sermons/${sermonForm.id}/preview-stream`}
+                      className="h-9 w-full"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="sermon-duration">Duration (seconds, auto-filled on MP3)</Label>
+                <Input
+                  id="sermon-duration"
+                  type="number"
+                  min={1}
+                  disabled={!canWrite}
+                  value={sermonForm.durationSec}
+                  onChange={(e) =>
+                    setSermonForm((prev) => ({ ...prev, durationSec: e.target.value }))
+                  }
+                  placeholder="e.g. 2740"
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="sermon-video">Optional Video Link (YouTube/Vimeo)</Label>
+                <Input
+                  id="sermon-video"
+                  type="url"
+                  disabled={!canWrite}
+                  value={sermonForm.videoEmbedUrl}
+                  onChange={(e) =>
+                    setSermonForm((prev) => ({ ...prev, videoEmbedUrl: e.target.value }))
+                  }
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="mt-1"
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          <CloudinaryImageField
+            label="Sermon Cover Image (optional)"
+            folder="sermons"
+            aspectHint="16:10 or 16:9 pulpit/session photo recommended (under 5 MB)."
+            value={sermonForm.coverImage}
+            onChange={(next) => setSermonForm((prev) => ({ ...prev, coverImage: next }))}
+          />
+
+          <div>
+            <Label htmlFor="sermon-transcript">Study Notes / Transcript (optional)</Label>
+            <textarea
+              id="sermon-transcript"
+              rows={3}
+              disabled={!canWrite}
+              value={sermonForm.transcript}
+              onChange={(e) => setSermonForm((prev) => ({ ...prev, transcript: e.target.value }))}
+              placeholder="Key scripture references, outline points, or full message notes…"
+              className={TEXTAREA_CLASS}
+            />
+          </div>
+
+          <div className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-4 sm:grid-cols-3">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
+              <input
+                type="checkbox"
+                checked={sermonForm.allowDownload}
+                disabled={!canWrite}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, allowDownload: e.target.checked }))
+                }
+                className="h-4 w-4 rounded"
+              />
+              Allow MP3 Download
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
+              <input
+                type="checkbox"
+                checked={sermonForm.featured}
+                disabled={!canWrite}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({ ...prev, featured: e.target.checked }))
+                }
+                className="h-4 w-4 rounded"
+              />
+              Feature on Homepage
+            </label>
+
+            <div>
+              <Label htmlFor="sermon-status" className="text-xs">
+                Visibility
+              </Label>
+              <select
+                id="sermon-status"
+                disabled={!canWrite}
+                value={sermonForm.status}
+                onChange={(e) =>
+                  setSermonForm((prev) => ({
+                    ...prev,
+                    status: e.target.value as MediaStatus,
+                  }))
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="draft">Draft</option>
+                <option value="published" disabled={!canPublish}>
+                  Published {!canPublish ? '(Requires publish access)' : ''}
+                </option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
+            <Button type="button" variant="secondary" onClick={() => setSermonModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={!canWrite || audioUploading || saveSermonMutation.isPending}
+            >
+              {saveSermonMutation.isPending
+                ? 'Saving…'
+                : sermonForm.id
+                  ? 'Update Sermon'
+                  : 'Save Sermon'}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* ==================================================================== */}
+      {/* MODAL 2: CREATE / EDIT ALBUM                                         */}
+      {/* ==================================================================== */}
+      <ModalDialog
+        open={albumModalOpen}
+        onClose={() => setAlbumModalOpen(false)}
+        size="lg"
+        title={albumForm.id ? 'Edit Photo Album' : 'Create Gallery Album'}
+        description="Set the album details and optional session sections (e.g. Day 1 Morning, Day 1 Night). You can bulk-upload photos right after saving."
+      >
+        <form onSubmit={handleAlbumSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Label htmlFor="album-title">Album Title *</Label>
+              <Input
+                id="album-title"
+                required
+                disabled={!canWrite}
+                value={albumForm.title}
+                onChange={(e) => {
+                  const t = e.target.value;
+                  setAlbumForm((prev) => ({
+                    ...prev,
+                    title: t,
+                    slug: prev.id ? prev.slug : slugify(t),
+                  }));
+                }}
+                placeholder="e.g. Global Students' Congress 2026"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="album-slug">URL Slug *</Label>
+              <Input
+                id="album-slug"
+                required
+                disabled={!canWrite}
+                value={albumForm.slug}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({ ...prev, slug: slugify(e.target.value) }))
+                }
+                className="mt-1 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <Label htmlFor="album-date">Event Date</Label>
+              <Input
+                id="album-date"
+                type="date"
+                disabled={!canWrite}
+                value={albumForm.date}
+                onChange={(e) => setAlbumForm((prev) => ({ ...prev, date: e.target.value }))}
+                className="mt-1"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="album-event">Event / Location Label</Label>
+              <Input
+                id="album-event"
+                disabled={!canWrite}
+                value={albumForm.eventLabel}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({ ...prev, eventLabel: e.target.value }))
+                }
+                placeholder="e.g. National Camp Grounds, Ogun State"
+                className="mt-1"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="album-sections">
+                Sections (optional, comma-separated in chronological order)
+              </Label>
+              <Input
+                id="album-sections"
+                disabled={!canWrite}
+                value={albumForm.sectionsCsv}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({ ...prev, sectionsCsv: e.target.value }))
+                }
+                placeholder="e.g. Day 1 Morning, Day 1 Night, Day 2 Morning"
+                className="mt-1"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="album-desc">Description</Label>
+              <textarea
+                id="album-desc"
+                rows={2}
+                disabled={!canWrite}
+                value={albumForm.description}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({ ...prev, description: e.target.value }))
+                }
+                className={TEXTAREA_CLASS}
+              />
+            </div>
+          </div>
+
+          <CloudinaryImageField
+            label="Album Cover Image (optional — auto-fills from first uploaded photo)"
+            folder="gallery"
+            value={albumForm.coverImage}
+            onChange={(next) => setAlbumForm((prev) => ({ ...prev, coverImage: next }))}
+          />
+
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-3.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
+              <input
+                type="checkbox"
+                checked={albumForm.featured}
+                disabled={!canWrite}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({ ...prev, featured: e.target.checked }))
+                }
+                className="h-4 w-4 rounded"
+              />
+              Featured Album
+            </label>
+            <div className="min-w-[160px]">
+              <select
+                aria-label="Album status"
+                disabled={!canWrite}
+                value={albumForm.status}
+                onChange={(e) =>
+                  setAlbumForm((prev) => ({
+                    ...prev,
+                    status: e.target.value as MediaStatus,
+                  }))
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="draft">Draft</option>
+                <option value="published" disabled={!canPublish}>
+                  Published
+                </option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
+            <Button type="button" variant="secondary" onClick={() => setAlbumModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!canWrite || saveAlbumMutation.isPending}>
+              {saveAlbumMutation.isPending
+                ? 'Saving…'
+                : albumForm.id
+                  ? 'Update Album'
+                  : 'Create Album'}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* ==================================================================== */}
+      {/* MODAL 3: CREATE / EDIT HIGHLIGHT                                     */}
+      {/* ==================================================================== */}
+      <ModalDialog
+        open={highlightModalOpen}
+        onClose={() => setHighlightModalOpen(false)}
+        size="lg"
+        title={highlightForm.id ? 'Edit Highlight' : 'Add Highlight'}
+        description="Showcase a memorable photo spotlight, video clip, or quote from across Nigerian campuses."
+      >
+        <form onSubmit={handleHighlightSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Label htmlFor="hl-title">Headline *</Label>
+              <Input
+                id="hl-title"
+                required
+                disabled={!canWrite}
+                value={highlightForm.title}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({ ...prev, title: e.target.value }))
+                }
+                placeholder="e.g. Over 1,200 Students Gathered in Worship at GSC '26"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="hl-kind">Highlight Type</Label>
+              <select
+                id="hl-kind"
+                disabled={!canWrite}
+                value={highlightForm.kind}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({
+                    ...prev,
+                    kind: e.target.value as 'video_clip' | 'photo_spotlight' | 'quote_recap',
+                  }))
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="photo_spotlight">Photo Spotlight</option>
+                <option value="video_clip">Video Clip</option>
+                <option value="quote_recap">Quote Recap</option>
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="hl-event">Event Label</Label>
+              <Input
+                id="hl-event"
+                disabled={!canWrite}
+                value={highlightForm.eventLabel}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({ ...prev, eventLabel: e.target.value }))
+                }
+                placeholder="Global Students' Congress"
+                className="mt-1"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="hl-quote">Quote / Recap Text</Label>
+              <textarea
+                id="hl-quote"
+                rows={2}
+                disabled={!canWrite}
+                value={highlightForm.quoteText}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({ ...prev, quoteText: e.target.value }))
+                }
+                className={TEXTAREA_CLASS}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="hl-video">Video URL (for Video Clips)</Label>
+              <Input
+                id="hl-video"
+                type="url"
+                disabled={!canWrite}
+                value={highlightForm.videoEmbedUrl}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({ ...prev, videoEmbedUrl: e.target.value }))
+                }
+                placeholder="https://www.youtube.com/watch?v=..."
+                className="mt-1"
+              />
+            </div>
+          </div>
+
+          <CloudinaryImageField
+            label="Highlight Cover Image"
+            folder="gallery"
+            required
+            value={highlightForm.coverImage}
+            onChange={(next) => setHighlightForm((prev) => ({ ...prev, coverImage: next }))}
+          />
+
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-ivory)] p-3.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--brand-navy)]">
+              <input
+                type="checkbox"
+                checked={highlightForm.featured}
+                disabled={!canWrite}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({ ...prev, featured: e.target.checked }))
+                }
+                className="h-4 w-4 rounded"
+              />
+              Featured Highlight
+            </label>
+            <div className="min-w-[160px]">
+              <select
+                aria-label="Highlight status"
+                disabled={!canWrite}
+                value={highlightForm.status}
+                onChange={(e) =>
+                  setHighlightForm((prev) => ({
+                    ...prev,
+                    status: e.target.value as MediaStatus,
+                  }))
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="draft">Draft</option>
+                <option value="published" disabled={!canPublish}>
+                  Published
+                </option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setHighlightModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!canWrite || saveHighlightMutation.isPending}>
+              {saveHighlightMutation.isPending ? 'Saving…' : 'Save Highlight'}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

@@ -18,6 +18,11 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { hasPermission, InstitutionTypes } from '@naffs/shared';
 import type { AuthMeUser } from '@/components/admin/AdminShell';
+import {
+  AdminAlertBanner,
+  AdminPageHeader,
+  AdminSegmentedTabs,
+} from '@/components/admin/AdminUi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardTitle } from '@/components/ui/card';
@@ -1064,124 +1069,81 @@ export default function AdminOrgsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 tabIndex={-1} className="text-2xl font-bold text-[var(--brand-navy)]">
-            States, Institutions &amp; Fellowships
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Add or edit campus chapters, review missing campus submissions, and respond to student
-            connection requests ({states.length} states loaded).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {canWriteNational ? (
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => seedStatesMutation.mutate()}
-                disabled={seedStatesMutation.isPending}
-              >
-                Seed 37 States
-              </Button>
-              <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                Import CSV
-              </Button>
-            </>
-          ) : null}
-          {canWriteAny ? (
-            <>
-              <Button variant="secondary" onClick={() => setInstModalOpen(true)}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                New Institution
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditingFellowship(null);
-                  setFellowModalOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                New Fellowship
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
+      <AdminPageHeader
+        eyebrow="Fellowship Directory"
+        title="States, Institutions & Fellowships"
+        description={`Manage campus chapters across ${states.length} states, review missing campus requests, and follow up on student connection requests.`}
+        actions={
+          <>
+            {canWriteNational ? (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => seedStatesMutation.mutate()}
+                  disabled={seedStatesMutation.isPending}
+                >
+                  Seed 37 States
+                </Button>
+                <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Import CSV
+                </Button>
+              </>
+            ) : null}
+            {canWriteAny ? (
+              <>
+                <Button variant="secondary" onClick={() => setInstModalOpen(true)}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New Institution
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEditingFellowship(null);
+                    setFellowModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New Fellowship
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       {feedback ? (
-        <div
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-sm font-medium ${
-            feedback.tone === 'error'
-              ? 'border-red-300 bg-red-50 text-red-900'
-              : 'border-emerald-300 bg-emerald-50 text-emerald-900'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-bold underline"
-          >
-            Dismiss
-          </button>
-        </div>
+        <AdminAlertBanner
+          tone={feedback.tone}
+          text={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       ) : null}
 
-      {/* Workspace Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('directory')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-            activeTab === 'directory'
-              ? 'bg-[var(--brand-navy)] text-white'
-              : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <Building2 className="h-4 w-4" aria-hidden="true" />
-          Fellowships ({fellowships.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('submissions')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-            activeTab === 'submissions'
-              ? 'bg-[var(--brand-navy)] text-white'
-              : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <Inbox className="h-4 w-4" aria-hidden="true" />
-          Missing Campus Queue
-          {pendingSubCount > 0 ? (
-            <span className="rounded-full bg-[var(--brand-amber-bright)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-navy)]">
-              {pendingSubCount}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('requests')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-            activeTab === 'requests'
-              ? 'bg-[var(--brand-navy)] text-white'
-              : 'border border-[var(--border-subtle)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <MessageSquareHeart className="h-4 w-4" aria-hidden="true" />
-          Connection Requests
-          {newReqCount > 0 ? (
-            <span className="rounded-full bg-[var(--brand-amber-bright)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-navy)]">
-              {newReqCount}
-            </span>
-          ) : null}
-        </button>
-      </div>
+      <AdminSegmentedTabs
+        ariaLabel="Fellowship directory sections"
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          {
+            id: 'directory',
+            label: 'Fellowships',
+            count: fellowships.length,
+            icon: Building2,
+          },
+          {
+            id: 'submissions',
+            label: 'Missing Campus Queue',
+            alertCount: pendingSubCount,
+            icon: Inbox,
+          },
+          {
+            id: 'requests',
+            label: 'Connection Requests',
+            alertCount: newReqCount,
+            icon: MessageSquareHeart,
+          },
+        ]}
+      />
 
       {/* TAB 1: FELLOWSHIPS DIRECTORY */}
       {activeTab === 'directory' ? (

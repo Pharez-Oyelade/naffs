@@ -99,16 +99,36 @@ function getHeaderScrollModeSnapshot(): HeaderScrollMode {
   return currentScrollMode;
 }
 
-function isNavLinkActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
+function subscribeLocationNoop(): () => void {
+  return () => {};
+}
+
+function getClientLocationPathname(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.location.pathname || '/';
+}
+
+export function isNavLinkActive(pathname: string | null | undefined, href: string): boolean {
+  if (pathname == null) return false;
   const cleanHref = href.split(/[?#]/)[0]?.replace(/\/+$/, '').toLowerCase() || '/';
-  const cleanPath = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  const strippedPath = pathname.split(/[?#]/)[0]?.replace(/\/+$/, '').toLowerCase() || '/';
+  const cleanPath =
+    strippedPath === '/index' || strippedPath === '/index.html' ? '/' : strippedPath;
   if (cleanHref === '/') return cleanPath === '/';
   return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`);
 }
 
 export function SiteHeader({ settings }: { settings: SiteSettingsInput }) {
-  const pathname = usePathname();
+  const routerPathname = usePathname();
+  const clientFallbackPathname = useSyncExternalStore(
+    subscribeLocationNoop,
+    getClientLocationPathname,
+    () => null,
+  );
+  const pathname =
+    routerPathname !== null && routerPathname !== ''
+      ? routerPathname
+      : (clientFallbackPathname ?? routerPathname);
   const menuId = useId();
   const headerRef = useRef<HTMLElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);

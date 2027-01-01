@@ -12,6 +12,7 @@ import {
   filterIndexedInstitutions,
   findExactInstitutionMatch,
 } from '../src/components/public/InstitutionCombobox.js';
+import { isNavLinkActive } from '../src/components/public/SiteHeader.js';
 import {
   addDaysToIso,
   applyRangeSelection,
@@ -190,5 +191,16 @@ describe('Web workspace checks', () => {
     expect(step2).toEqual({ from: '2026-10-28', to: '2026-10-31' });
     const swapped = applyRangeSelection({ from: '2026-10-28', to: undefined }, '2026-10-25');
     expect(swapped).toEqual({ from: '2026-10-25', to: '2026-10-28' });
+  });
+
+  it('matches active navigation links on root, empty, index, and nested routes', () => {
+    expect(isNavLinkActive('/', '/')).toBe(true);
+    expect(isNavLinkActive('', '/')).toBe(true);
+    expect(isNavLinkActive('/index', '/')).toBe(true);
+    expect(isNavLinkActive('/index.html', '/')).toBe(true);
+    expect(isNavLinkActive('/events', '/')).toBe(false);
+    expect(isNavLinkActive('/events/gsc-2026', '/events')).toBe(true);
+    expect(isNavLinkActive('/events-archive', '/events')).toBe(false);
+    expect(isNavLinkActive(null, '/')).toBe(false);
   });
 });
